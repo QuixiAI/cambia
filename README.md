@@ -99,7 +99,9 @@ marking.
 - [x] 2. Trunk loader + freeze audit + weight-dump cross-check — findings in
        DECISIONS #29 (heterogeneous head_dim; mirror byte-matches origin;
        trainable = 0 exact)
-- [ ] 3. Collapsed forward + verification anchors 1-4 (gate)
+- [x] 3. Collapsed forward + verification anchors 1-4 (gate) — anchor 2 bitwise,
+       anchor 4 bitwise on the REAL checkpoint (max|Δlogit| = 0.0; local gate
+       `RUN_LOCAL_GATES=1`); findings in DECISIONS #31-32
 - [ ] 4. Router + variants + unit tests
 - [ ] 5. Losses + anchor 5 (single-batch overfit)
 - [ ] 6. Data pipeline + audit; teacher-cache builder + validation mode

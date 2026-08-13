@@ -58,9 +58,12 @@ def test_primary_matches_plan():
     m = cfg.model
     assert (m.num_experts, m.top_k, m.rank) == (2048, 8, 16)
     parts = estimated_trainable_params(cfg)
-    assert parts["a_table"] == 55_050_240  # plan §2.2
-    assert parts["bases"] == 12_902_400  # plan §2.2
+    assert parts["a_table"] == 55_050_240  # plan §2.2 (r x r cores: unaffected by width)
+    # Bases repriced by the double-wide-MLP finding (DECISIONS #30): 15 layers at
+    # d_ff=6144, 20 at 12288 -> 3*16*(15*7680 + 20*13824). Plan §2.2 said 12,902,400.
+    assert parts["bases"] == 18_800_640
     assert parts["router"] == 14_192_640  # 35 * (256*1536 + (32+64)*128); see DECISIONS.md #7
+    assert parts["total"] == 88_043_520
     # Freeze-audit band (brief §1.1) applies to the budget-matched arms.
     assert 60e6 < parts["total"] < 100e6
 
@@ -69,17 +72,18 @@ def test_lora_control_is_dense_and_budget_matched():
     cfg = _load("lora_control")
     assert cfg.router.variant == "none"
     m = cfg.model
-    assert (m.num_experts, m.top_k, m.rank) == (1, 1, 101)  # re-derived, DECISIONS.md #13
+    assert (m.num_experts, m.top_k, m.rank) == (1, 1, 74)  # re-derived, DECISIONS #13/#30
     parts = estimated_trainable_params(cfg)
     assert parts["router"] == 0
-    assert parts["total"] == 82_517_505
+    assert parts["total"] == 87_527_940
     primary_total = estimated_trainable_params(_load("cambia_primary"))["total"]
     assert abs(parts["total"] - primary_total) / primary_total < 0.02  # amendment §1.1
 
 
 def test_gb_ladder_costs_match_amendment():
     shared = estimated_trainable_params(_load("cambia_primary"))["bases"]
-    for gb, extra in ((4, 38_707_200), (8, 90_316_800)):
+    # Deltas repriced by DECISIONS #30 (amendment 2's +38.7M/+90.3M used plan widths).
+    for gb, extra in ((4, 56_401_920), (8, 131_604_480)):
         cfg = _load(f"gb{gb}")
         assert cfg.model.basis_families == gb
         assert cfg.run.token_budget == 30_000_000_000  # matched data, not matched params

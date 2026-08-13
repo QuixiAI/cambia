@@ -49,3 +49,8 @@ select = ["E", "F", "W", "I", "UP", "B"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = [
+    # Platform contract (amendment §2): a silent torch-internal CPU fallback is a
+    # failure, not a warning.
+    "error:.*will fall back to run on the CPU.*",
+]

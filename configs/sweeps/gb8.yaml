@@ -23,6 +23,7 @@ model:
   d_model: 1536
   n_layers: 35
   d_ff: 6144
+  n_wide_layers: 20               # layers 15-34 run 2x d_ff (DECISIONS #30)
   num_experts: 2048
   top_k: 8
   rank: 16

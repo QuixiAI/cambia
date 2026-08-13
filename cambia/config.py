@@ -74,7 +74,10 @@ class ModelConfig:
     # Trunk geometry per plan §2.1; verified against the real checkpoint at stage 2.
     d_model: int = 1536
     n_layers: int = 35
-    d_ff: int = 6144
+    d_ff: int = 6144  # base width; wide layers run 2x (see n_wide_layers)
+    # Checkpoint reality (DECISIONS #30): use_double_wide_mlp doubles d_ff on the
+    # num_kv_shared_layers tail layers — 20 of 35 for gemma-4-E2B (layers 15-34).
+    n_wide_layers: int = 20
     num_experts: int = 2048  # E
     top_k: int = 8  # N, experts per token per layer
     rank: int = 16  # r
@@ -324,6 +327,7 @@ class CambiaConfig:
                 raise ConfigError(msg)
 
         req(m.d_model > 0 and m.d_ff > 0 and m.n_layers > 0, "model geometry must be positive")
+        req(0 <= m.n_wide_layers <= m.n_layers, "model.n_wide_layers must be in [0, n_layers]")
         req(m.num_experts >= 1, "model.num_experts must be >= 1")
         req(1 <= m.top_k <= m.num_experts, "model.top_k must be in [1, num_experts]")
         req(m.rank >= 1, "model.rank must be >= 1")
@@ -453,7 +457,10 @@ def estimated_trainable_params(cfg: CambiaConfig) -> dict[str, int]:
     """
     m, r = cfg.model, cfg.router
     a_table = m.num_experts * m.n_layers * 3 * m.rank * m.rank
-    bases = m.n_layers * 3 * (m.d_model + m.d_ff) * m.rank * m.basis_families
+    # Per-layer widths: narrow layers at d_ff, wide (double-wide MLP) layers at 2*d_ff.
+    narrow = m.n_layers - m.n_wide_layers
+    per_rank = 3 * (narrow * (m.d_model + m.d_ff) + m.n_wide_layers * (m.d_model + 2 * m.d_ff))
+    bases = per_rank * m.rank * m.basis_families
     if r.variant in {"product_key", "staged"}:
         w_q = r.query_dim * m.d_model * (1 if r.shared_query_proj else m.n_layers)
         keys = m.n_layers * sum(r.sub_keys) * (r.query_dim // 2)

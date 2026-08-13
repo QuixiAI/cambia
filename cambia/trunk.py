@@ -66,12 +66,36 @@ def _field_value(text: Any, field: str) -> Any:
         return [getattr(lc, field, None) for lc in text.per_layer_config]
 
 
+def effective_intermediate_sizes(text_config: Any) -> list[int]:
+    """Actual per-layer MLP widths, resolving use_double_wide_mlp.
+
+    The config attribute alone is a trap (DECISIONS #30): Gemma4TextMLP doubles
+    intermediate_size on the num_kv_shared_layers tail layers when
+    use_double_wide_mlp is set. This mirrors that computation.
+    """
+    base = _field_value(text_config, "intermediate_size")
+    n_layers = text_config.num_hidden_layers
+    if isinstance(base, (list, tuple)):
+        widths = list(base)
+    else:
+        widths = [base] * n_layers
+    if getattr(text_config, "use_double_wide_mlp", False):
+        n_shared = getattr(text_config, "num_kv_shared_layers", 0)
+        first_wide = n_layers - n_shared
+        if n_shared > 0:
+            widths = [w * 2 if i >= first_wide else w for i, w in enumerate(widths)]
+    return widths
+
+
 def verify_geometry(hf_config: Any) -> list[dict[str, Any]]:
     """Compare plan §2.1 against the checkpoint config; return the mismatch list."""
     text = _text_config(hf_config)
     mismatches = []
     for field, planned in PLAN_GEOMETRY.items():
-        actual = _field_value(text, field)
+        if field == "intermediate_size":
+            actual = effective_intermediate_sizes(text)
+        else:
+            actual = _field_value(text, field)
         # Per-layer lists (e.g. intermediate_size in matryoshka-style checkpoints):
         # equal if every layer matches the planned scalar.
         if isinstance(actual, (list, tuple)):

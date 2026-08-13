@@ -1,7 +1,8 @@
 # Arm 2 (plan §5): dense-LoRA control — isolates conditionality (claim C-2).
-# Same injection machinery with E=1, N=1, no router. Rank re-derived per amendment §1.1:
-# r=101 -> 82,517,505 trainable vs primary 82,145,280 (+0.45%, within the 2% band;
-# r=102 would be +1.46%). See DECISIONS.md #13.
+# Same injection machinery with E=1, N=1, no router. Rank re-derived twice: amendment
+# §1.1 gave r=101 against plan geometry; the double-wide-MLP finding (DECISIONS #30)
+# repriced the bases, and r=74 -> 87,527,940 trainable vs primary 88,043,520 (-0.59%,
+# within the 2% band; r=75 would be +0.77%).
 run:
   run_name: lora-control-100bt-s0
   output_dir: outputs/lora-control-100bt-s0
@@ -23,9 +24,10 @@ model:
   d_model: 1536
   n_layers: 35
   d_ff: 6144
+  n_wide_layers: 20               # layers 15-34 run 2x d_ff (DECISIONS #30)
   num_experts: 1
   top_k: 1
-  rank: 101
+  rank: 74
   adapter_init: pissa
 
 router:

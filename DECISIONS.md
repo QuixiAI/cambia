@@ -189,3 +189,61 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     167,364,608 · embed_audio 2,359,296 · embed_vision 1,179,648).
     (d) Per-tensor sha256 manifest committed: 2,011 tensors,
     `configs/manifests/trunk_tensors.json`.
+
+30. **2026-08-13 · CORRECTION to #29 + double-wide-MLP finding (stage-3 inspection).**
+    #29's "FFN geometry is uniform, adapter shapes UNAFFECTED" was WRONG — the config
+    attribute (intermediate_size=6144) masks a computed width: `use_double_wide_mlp=
+    True` with `num_kv_shared_layers=20` means **layers 15-34 run d_ff=12288**
+    (confirmed against actual gate_proj shapes in the tensor manifest: 15 layers at
+    [6144,1536], 20 at [12288,1536]). verify_geometry now computes effective per-layer
+    widths. Repricing (reality wins over plan §2.2 and over amendment figures):
+    bases 18,800,640 (was 12,902,400); **primary total 88,043,520** (~88.0M, plan
+    said ≈82M; still inside the 60-100M audit band); **LoRA control rank 74** (was
+    101): 87,527,940, -0.59% vs primary (r=75 → +0.77%); G_b ladder deltas
+    +56,401,920 (G_b=4) / +131,604,480 (G_b=8) (amendment 2's +38.7M/+90.3M used plan
+    widths). Schema gains `model.n_wide_layers` (=20). Also confirmed:
+    enable_moe_block=False (E2B dense — plan right), hidden_activation=
+    gelu_pytorch_tanh (no activation sparsity), final_logit_softcapping=30.0,
+    hidden_size_per_layer_input=256 (PLE, frozen). Adapter code reads d_f from the
+    live layer weights, so per-layer width is structural, not special-cased.
+
+31. **2026-08-13 · Stage-3 numerics decisions** (anchors 1-4 on mps, amendment 1 §3):
+    (a) **Production schedule is a k-loop** — vectorized over batch/tokens,
+    sequential over the k=top_k experts. Avoids the [B,T,k,d_f] hot spot entirely
+    and makes per-k op order explicit for anchor 2. (b) **Anchor 1** runs int64 on
+    mps via `exact_mm` (broadcast-multiply + sum): MPS has no integer GEMM, and
+    integer arithmetic is exact under any summation order, so the anchor's strength
+    is unchanged. Identity activation per amendment (the algebra is linear).
+    (c) **Anchor 2 is BITWISE green** after two findings: MPS GEMM tiling differs by
+    batch-M, so the trunk projections cannot be bit-matched row-wise — the reference
+    SHARES those calls (they are schedule-invariant: outside the expert loop in both
+    forms); and a matmul against a transpose-VIEW dispatches a transB kernel whose
+    vector/batch reduction orders differ (measured 2.4e-7) — production uses
+    `.T.contiguous()`, after which every correction-path op is bitwise stable. No
+    ULP exceptions needed. (d) **torch.linalg.svd silently falls back to CPU on MPS**
+    (torch-internal, bypasses the env guard) — rejected per the platform contract.
+    PiSSA init is now subspace iteration + Newton-Schulz orthonormalization: matmuls
+    only, MPS-native, deterministic under the seeded device RNG. It yields an
+    orthonormal BASIS of the top-r subspaces rather than the singular vectors —
+    functionally equivalent here since U A V^T is invariant to in-subspace rotations,
+    which A absorbs. No singular-value scaling (the scale is A's to learn). The
+    whole suite now turns any "will fall back to run on the CPU" warning into a
+    failure (pyproject filterwarnings). (e) **A-table layout**: one [E, 3, r, r]
+    parameter per layer (gate/up/down order) — single optimizer tensor, single
+    gather storage. (f) The mps_guard fixture wraps the torch factory functions and
+    fails anchors that create non-scalar tensors off-device; model-loading tests
+    assert parameter placement post-hoc instead (creation transits CPU inside
+    transformers loaders). (g) Anchor 4 asserts BITWISE logit equality (stronger
+    than the plan's allclose): uniform 1/k hash gates with k a power of two make the
+    zero-A gated accumulation exact in floating point.
+
+32. **2026-08-13 · Gated k-accumulation is a pairwise tree, not a sequential sum.**
+    The real-checkpoint anchor 4 caught it: sequential partial sums of the k=8
+    uniform-gated lanes hit non-power-of-two multiples (3h/8, 5h/8, 7h/8) that round
+    in bf16 — 3e-2 per layer at zero-A, compounding to ~9 in the logits over 35
+    layers. (The tiny CI test had masked it: k=2 never leaves powers of two — CI now
+    runs k=8.) `pairwise_push/drain` (binary-counter tree, ceil(log2 k)+1 lanes of
+    memory) makes every combine a sum of equal-provenance terms: zero-A identity is
+    exact again for uniform gates at power-of-two k, and the accumulation is
+    better-conditioned for real softmax gates. Anchor 2's loop reference mirrors the
+    same tree order and stays bitwise.
