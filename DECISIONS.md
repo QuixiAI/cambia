@@ -271,3 +271,30 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     factorization). Freeze/unfreeze methods on the router; the token schedule is
     trainer logic (stage 7). (f) sigmoid_norm gates implemented (plan §12.6 keeps
     softmax as default); shared W_q remains a stubbed option that raises.
+
+34. **2026-08-13 · Stage-5 loss decisions and the anchor-5 finding:**
+    (a) **KD (renormalize)**: teacher top-K values softmaxed at T (renormalization
+    built into the softmax); student side full-vocab log-softmax gathered at the K
+    indices, deliberately un-renormalized (brief §6); T^2 gradient-scale factor
+    (no-op at the pinned T=1). Analytic identity used as its test: with teacher ==
+    student, KD = -log(student mass on top-K) — 0 exactly at full coverage.
+    tail_mode="tail" raises until the cache format can carry the teacher logsumexp.
+    (b) **Logits discipline implemented**: chunked_lm_losses computes logits from
+    final hidden states per <=2048-token chunk under torch.utils.checkpoint
+    (recompute in backward) — the full [tokens, 262144] never exists, forward or
+    backward. Chunk path replicates Gemma4ForCausalLM exactly (lm_head then
+    cap*tanh(z/cap)); equivalence tested against model logits.
+    (c) **Balance loss without float scatter**: Switch-style E * sum f_e P_e over
+    the candidate softmax, reorganized token-wise as gather(f, cand_ids).probs
+    (deterministic on MPS — float-atomic scatter is not, DECISIONS #33d); f
+    detached per Switch; per-sub-key-space terms over the full n1/n2 softmaxes;
+    z-loss = mean logsumexp^2 of candidate logits.
+    (d) **Anchor-5 finding (test-construction, not architecture)**: a random-init
+    tiny Gemma cannot be overfitted through frozen heads — tied lm_head rows have
+    norm ~0.11 and the frozen final RMSNorm bounds |h| ~ sqrt(d), capping logit
+    separation at ~0.6 nats (CE floor ~4.46, observed across dense/hash/PK arms
+    identically). The real E2B has trained embedding norms (hence softcap 30). The
+    tiny fixture scales its tied embedding table x40; overfit then runs CE 18 ->
+    0.03 in 600 steps; the anchor asserts CE < 0.10 within 250 steps and the full
+    grad-flow contract (frozen grads None; A nonzero at step 1; U/V zero at step 1
+    BY ALGEBRA — dL/dU proportional to A — and nonzero once A moves).

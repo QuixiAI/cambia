@@ -37,9 +37,16 @@ def _tiny_gemma(device):
         sliding_window=8,
         hidden_size_per_layer_input=8,
         max_position_embeddings=128,
+        final_logit_softcapping=30.0,  # mirrors the real checkpoint
     )
     torch.manual_seed(0)
     model = Gemma4ForCausalLM(cfg)
+    # Random-init embeddings give the tied lm_head row norms ~0.11; with the frozen
+    # final RMSNorm bounding |h| at ~sqrt(d), achievable logit separation would be
+    # capped at ~0.6 nats and nothing could overfit (anchor-5 finding). The real
+    # E2B has trained embedding norms; scale the tied table to match that regime.
+    with torch.no_grad():
+        model.model.embed_tokens.weight.mul_(40.0)
     return model.to(device).eval()
 
 

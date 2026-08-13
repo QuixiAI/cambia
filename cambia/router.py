@@ -158,6 +158,8 @@ class ProductKeyRouter(nn.Module):
                 "s1": s1,
                 "s2": s2,
                 "candidates": cand,
+                "cand_i1": i1,
+                "cand_i2": i2,
                 "selected_scores": top_v,
                 "selected_idx": idx,
             }

@@ -105,7 +105,8 @@ marking.
 - [x] 4. Router + variants + unit tests — product-key selection proven exact vs
        brute force (c >= k); zero-A bitwise on the real checkpoint under softmax
        gates too; MPS int64-modulo + float-atomics findings in DECISIONS #33
-- [ ] 5. Losses + anchor 5 (single-batch overfit)
+- [x] 5. Losses + anchor 5 — chunked KD/CE (logits discipline), scatter-free
+       balance loss, overfit CE 18→<0.1 in 250 steps; DECISIONS #34
 - [ ] 6. Data pipeline + audit; teacher-cache builder + validation mode
 - [ ] 7. Train loop + resume test + telemetry; 100M smoke run
 - [ ] 8. Eval module; zero-A eval identity
