@@ -15,7 +15,9 @@ from cambia.config import (
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
 PROFILE_DIR = Path(__file__).resolve().parents[1] / "profiles"
-CONFIG_FILES = sorted(CONFIG_DIR.rglob("*.yaml"))
+# configs/deferred/ holds registered-but-deferred arms (different model families);
+# they are documentation, not schema-valid configs (amendment 2 §4).
+CONFIG_FILES = sorted(p for p in CONFIG_DIR.rglob("*.yaml") if "deferred" not in p.parts)
 PROFILE_FILES = sorted(PROFILE_DIR.glob("*.yaml"))
 
 
@@ -182,3 +184,45 @@ def test_kd_pins():
     assert cfg.kd.tail_mode == "renormalize"  # kd_kl_topk pin (brief §6, amendment §5)
     assert cfg.kd.mode == "cache"  # schema default; metal_pilot overlays online
     assert cfg.kd.teacher_quant is False  # gated on the agreement spot-check
+
+
+@pytest.mark.parametrize("path", CONFIG_FILES, ids=lambda p: p.stem)
+def test_amendment2_pins_every_arm(path):
+    cfg = CambiaConfig.from_yaml(path)
+    # The -it pair (amendment 2 §1) at pinned commit hashes (amendment 2 §5).
+    assert cfg.model.base_model == "unsloth/gemma-4-E2B-it"
+    assert cfg.losses.teacher_model == "unsloth/gemma-4-E4B-it"
+    for rev in (
+        cfg.model.base_revision,
+        cfg.data.tokenizer_revision,
+        cfg.losses.teacher_revision,
+        cfg.data.primary_revision,
+        cfg.data.supplement_revision,
+    ):
+        assert rev != "main" and len(rev) == 40, f"unpinned revision in {path.stem}"
+    # Loss convention + thinking-mode pins (amendment 2 §3).
+    assert cfg.losses.kd_positions == "all"
+    assert cfg.losses.ce_mask == "assistant_on_chat"
+    assert cfg.data.thinking_mode is False
+
+
+def test_instruct_pin_guard():
+    raw = _primary_dict()
+    raw["data"]["instruct_fraction"] = 0.05  # nonzero without a dataset: open user pin
+    with pytest.raises(ConfigError, match="instruct_dataset"):
+        CambiaConfig.from_dict(raw)
+    raw["data"]["instruct_dataset"] = "QuixiAI/some-dolphin-set"
+    assert CambiaConfig.from_dict(raw).data.instruct_fraction == 0.05
+
+
+def test_thinking_mode_has_teeth():
+    raw = _primary_dict()
+    raw["data"]["thinking_mode"] = True  # phase 1: no config may turn it on
+    with pytest.raises(ConfigError, match="thinking mode"):
+        CambiaConfig.from_dict(raw)
+
+
+def test_deferred_upcycle_stub_registered():
+    stub = CONFIG_DIR / "deferred" / "upcycle_control.yaml"
+    body = yaml.safe_load(stub.read_text())
+    assert body["deferred"] is True and body["platform"] == "cuda"  # P-3 comparator (b)

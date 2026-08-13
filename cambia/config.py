@@ -102,10 +102,16 @@ class LossConfig:
     lambda_kd: float = 0.9  # plan §12.3 proposed default
     kd_temperature: float = 1.0
     kd_top_k: int = 128  # teacher-cache top-k (plan §12.4)
+    # Loss convention pins (amendment 2 §3.2): KD on ALL rows/positions (teacher
+    # predictions are well-defined on prompts); CE masked to assistant tokens on
+    # chat-templated rows, unmasked on raw-text rows.
+    kd_positions: str = "all"
+    ce_mask: str = "assistant_on_chat"  # "assistant_on_chat" | "none"
     alpha_lb: float = 1e-2  # pilot sweeps {1e-2, 1e-3} (plan §4.2)
     alpha_z: float = 1e-3
-    teacher_model: str = "google/gemma-4-E4B"
-    teacher_revision: str = "main"  # pin by commit hash at C0
+    # -it pair (amendment 2 §1, closes DECISIONS #20): mixed base/it pairing rejected.
+    teacher_model: str = "unsloth/gemma-4-E4B-it"
+    teacher_revision: str = "main"  # pin by commit hash (amendment 2 §5)
 
 
 @dataclass
@@ -142,6 +148,13 @@ class DataConfig:
     supplement_dataset: str = "QuixiAI/QuixiMath-1B"
     supplement_revision: str = "main"
     supplement_fraction: float = 0.01  # deterministic interleave ratio (plan §12.1)
+    # Instruct stream component (amendment 2 §3.1): population, not protection.
+    # Dataset name is a USER PIN (dolphin-class expected); loud failure if the
+    # fraction is nonzero with no dataset. Target 0.05-0.10 once pinned.
+    instruct_dataset: str | None = None
+    instruct_revision: str = "main"
+    instruct_fraction: float = 0.0
+    thinking_mode: bool = False  # phase 1: thinking OFF everywhere (amendment 2 §3.4)
     interleave_seed: int = 0
     packing: str = "concat_chunk"  # concat-and-chunk to seq_len, document boundaries respected
     heldout_manifest: str = "configs/manifests/heldout.json"
@@ -362,6 +375,14 @@ class CambiaConfig:
             kd.tail_mode in {"renormalize", "tail"},
             f"kd.tail_mode '{kd.tail_mode}' not in {{renormalize, tail}}",
         )
+        req(
+            lo.kd_positions == "all",
+            "losses.kd_positions is pinned to 'all' (amendment 2 §3.2)",
+        )
+        req(
+            lo.ce_mask in {"assistant_on_chat", "none"},
+            f"losses.ce_mask '{lo.ce_mask}' not in {{assistant_on_chat, none}}",
+        )
 
         req(op.lr_adapter > 0 and op.lr_router > 0, "learning rates must be > 0")
         req(
@@ -376,6 +397,20 @@ class CambiaConfig:
 
         req(da.seq_len >= 1, "data.seq_len must be >= 1")
         req(0 <= da.supplement_fraction < 1, "data.supplement_fraction must be in [0, 1)")
+        req(0 <= da.instruct_fraction < 1, "data.instruct_fraction must be in [0, 1)")
+        req(
+            da.instruct_fraction == 0 or bool(da.instruct_dataset),
+            "data.instruct_fraction > 0 requires data.instruct_dataset — "
+            "USER PIN still open (amendment 2 §3.1)",
+        )
+        req(
+            da.supplement_fraction + da.instruct_fraction < 1,
+            "supplement_fraction + instruct_fraction must leave room for the primary stream",
+        )
+        req(
+            da.thinking_mode is False,
+            "phase 1 trains and evaluates with thinking mode OFF (amendment 2 §3.4)",
+        )
         req(da.packing == "concat_chunk", f"data.packing '{da.packing}' not supported")
 
         # No CPU device placement anywhere — platform contract (amendment §2).

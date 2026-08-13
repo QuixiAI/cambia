@@ -1,0 +1,15 @@
+# REGISTERED DEFERRED ARM — CUDA PHASE ONLY (amendment 2 §4; PREDICTIONS.md P-3
+# comparator (b)). NOT schema-valid on purpose: this is a different model family
+# (free-upcycle: FFN copied into experts and fine-tuned unconstrained at matched
+# active compute), and it will get real schema support when the CUDA phase starts.
+# Excluded from config validation (tests skip configs/deferred/). A free-upcycle
+# fine-tune strains 128 GB unified memory and Metal throughput — hence deferred.
+deferred: true
+platform: cuda
+arm: upcycle_control
+isolates: "C-6 comparator (b): unconstrained expert FT at matched active compute"
+token_budget: 30000000000
+notes: >
+  Uses the tk_torch moe_permute / moe_pad_schedule / moe_grouped_gemm_* / moe_finalize
+  family (amendment §5 adoption item 6 — control arms only). moe_grouped_gemm_rect
+  N_out % 32 constraint applies here; pad as needed.

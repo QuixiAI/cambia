@@ -16,7 +16,7 @@ run:
 
 model:
   base_model: unsloth/gemma-4-E2B-it
-  base_revision: main
+  base_revision: d36bdd3855c82a6a1a23f7c459b749f5724ae75d  # pinned 2026-08-13
   d_model: 1536
   n_layers: 35
   d_ff: 6144
@@ -38,10 +38,12 @@ losses:
   lambda_kd: 0.9
   kd_temperature: 1.0
   kd_top_k: 128
+  kd_positions: all               # KD on all rows/positions (amendment 2 §3.2)
+  ce_mask: assistant_on_chat      # CE: assistant tokens on chat rows; unmasked raw rows
   alpha_lb: 0.01
   alpha_z: 0.001
-  teacher_model: google/gemma-4-E4B
-  teacher_revision: main
+  teacher_model: unsloth/gemma-4-E4B-it
+  teacher_revision: 4e22d7e59e078e63a14f351efdc5232ed366b621  # pinned 2026-08-13
 
 optim:
   lr_adapter: 0.0003
@@ -54,14 +56,18 @@ optim:
 
 data:
   tokenizer: unsloth/gemma-4-E2B-it
-  tokenizer_revision: main
+  tokenizer_revision: d36bdd3855c82a6a1a23f7c459b749f5724ae75d  # pinned 2026-08-13
   seq_len: 4096
   primary_dataset: HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled
-  primary_revision: main
+  primary_revision: 8904a95879538b9e7db6cf8636b2cd16b5e86a76  # pinned 2026-08-13
   supplement_dataset: QuixiAI/QuixiMath-1B
-  supplement_revision: main
+  supplement_revision: 47e559375a19ab1e5c973b7a5c66cd325fdb093d  # pinned 2026-08-13
   supplement_fraction: 0.01
   interleave_seed: 0
+  instruct_dataset: null          # OPEN USER PIN (amendment 2 §3.1): dolphin-class set
+  instruct_revision: main
+  instruct_fraction: 0.0          # -> 0.05-0.10 once instruct_dataset pins (loud-fail guarded)
+  thinking_mode: false            # phase 1: thinking OFF (amendment 2 §3.4)
   packing: concat_chunk
   heldout_manifest: configs/manifests/heldout.json
   probe_manifest: configs/manifests/probe.json

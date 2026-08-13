@@ -1,0 +1,21 @@
+{
+  "pinned": "2026-08-13",
+  "note": "Commit hashes for every model/dataset repo (amendment 2 \u00a75). The data-audit command (stage 6) re-verifies these resolve.",
+  "models": {
+    "unsloth/gemma-4-E2B-it": "d36bdd3855c82a6a1a23f7c459b749f5724ae75d",
+    "unsloth/gemma-4-E4B-it": "4e22d7e59e078e63a14f351efdc5232ed366b621"
+  },
+  "datasets": {
+    "HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled": "8904a95879538b9e7db6cf8636b2cd16b5e86a76",
+    "HuggingFaceFW/finepdfs_50BT-dclm_30BT-fineweb_edu_20BT-shuffled": "5688961c9af46fc0ea39ac4776f3c2d3b0783c6b",
+    "QuixiAI/QuixiMath-1B": "47e559375a19ab1e5c973b7a5c66cd325fdb093d",
+    "HuggingFaceFW/dclm_100BT-shuffled": "2fa015e4044ec442a0734e89658cdcc538d10dd4",
+    "HuggingFaceFW/finepdfs_100BT-shuffled": "a007112bce3de4ab8746ea3695e1e8254854ca63",
+    "HuggingFaceFW/finepdfs_edu_100BT-shuffled": "bf02dfc14b1eb344cf1511053b705f1298ef01fe",
+    "HuggingFaceFW/fineweb_100BT-shuffled": "ee8552966e3d6a5fee2f317f2ae0b342be03d998",
+    "HuggingFaceFW/fineweb_edu_100BT-shuffled": "be6b2a50d3a9c60d330c45384e80c7863cd3a25d"
+  },
+  "open_pins": {
+    "data.instruct_dataset": "USER PIN (amendment 2 \u00a73.1)"
+  }
+}

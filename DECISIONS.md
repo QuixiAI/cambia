@@ -120,3 +120,56 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     U injections + per-lane GeGLU + gated accumulation + collapsed down path), lane
     tensor never in global memory; forward-only first inside activation-checkpoint
     recompute. Gate: stage-7 smoke profile + explicit user go.
+
+## Amendment 2 (2026-08-13)
+
+22. **2026-08-13 · Amendment 2 adopted; DECISIONS #20 CLOSED.** Pair pinned:
+    student `unsloth/gemma-4-E2B-it` @ d36bdd38, teacher `unsloth/gemma-4-E4B-it`
+    @ 4e22d7e5 (mixed base/it pairing rejected). Rationale (user directive): the
+    deliverable is a practical assistant artifact, and the core science (C-2/3/4/6)
+    compares arms sharing one trunk — the variant cancels within-program; C-5 is
+    handled by the repurposed denominator pre-check. Erasure-risk analysis recorded
+    and downgraded to a tested prediction: frozen storage + rank-16 PiSSA hypothesis
+    class + routing quarantine ⇒ behavior shift possible, elimination not
+    (PREDICTIONS.md P-1).
+
+23. **2026-08-13 · Denominator pre-check repurposed** (amendment 2 §2): pair health
+    check, mandatory before any KD run. Statistics implemented and tested now
+    (`cambia/eval/precheck.py: gap_with_ci`); model/data wiring lands with stage 6,
+    which precedes the first KD-bearing run, so the gate holds. Memo template:
+    `report/denominator_precheck_memo.md`.
+
+24. **2026-08-13 · Instruct stream component** (amendment 2 §3.1): schema fields
+    `data.instruct_dataset/instruct_revision/instruct_fraction` added; validation
+    fails loudly when fraction > 0 with no dataset. OPEN USER PIN: the dataset name
+    (dolphin-class expected); configs ship fraction 0.0 until it pins, target
+    0.05-0.10. Rationale recorded: population, not protection — deployment inputs
+    live in the chat region of hidden space and those experts should be trained by
+    chat-shaped gradients; secondarily fattens the -it denominator where it lives.
+
+25. **2026-08-13 · Loss convention pinned in config** (amendment 2 §3.2/§3.3):
+    `losses.kd_positions: all` (validation-enforced pin; teacher predictions are
+    well-defined on prompts) and `losses.ce_mask: assistant_on_chat` (CE masked to
+    assistant tokens on chat rows, unmasked on raw rows; masking gets a dedicated
+    test when the collator lands, stage 6). λ_KD = 0.9 reaffirmed, second rationale
+    on record: the -it teacher anchors chat behavior on every token — KD pulls toward
+    "what a larger chat model predicts here," not raw-web MLE.
+
+26. **2026-08-13 · Thinking mode OFF for all phase-1 training and eval**
+    (amendment 2 §3.4): `data.thinking_mode` pinned false with validation teeth (a
+    config cannot turn it on). Post-training endpoint spot-check registered in the
+    eval plan (zero-A guarantees it at init; verify the finished artifact).
+
+27. **2026-08-13 · PREDICTIONS.md created** (amendment 2 §4): P-1 quarantine, P-2
+    capture (reviewer range 0.2-0.5 broad / +15-30 GSM8K-class; USER SLOT OPEN),
+    P-3 learning speed = new claim C-6 with comparator (b) as the cuda-only deferred
+    stub `configs/deferred/upcycle_control.yaml` (excluded from schema validation);
+    teacher-upgrade arm registered as future work. Eval module owns the adjudication
+    tables.
+
+28. **2026-08-13 · Revision pinning executed** (amendment 2 §5): commit hashes
+    resolved and pinned for both model repos and all eight dataset repos — in the arm
+    configs (base/tokenizer/teacher/primary/supplement) and in
+    `configs/manifests/revisions.json` (all repos, incl. the five held-out-only
+    sets). Per-tensor hash manifest + google-origin spot-comparison: stage-2 loader
+    work, recorded when run.
