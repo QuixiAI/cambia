@@ -16,7 +16,7 @@ run:
   wandb_project: cambia
 
 model:
-  base_model: google/gemma-4-E2B
+  base_model: unsloth/gemma-4-E2B-it
   base_revision: main
   d_model: 1536
   n_layers: 35
@@ -25,7 +25,6 @@ model:
   top_k: 4
   rank: 32
   adapter_init: pissa
-  per_expert_bases: false
 
 router:
   variant: product_key
@@ -55,7 +54,7 @@ optim:
   warmup_tokens: 1000000000
 
 data:
-  tokenizer: google/gemma-4-E2B
+  tokenizer: unsloth/gemma-4-E2B-it
   tokenizer_revision: main
   seq_len: 4096
   primary_dataset: HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled
@@ -67,4 +66,6 @@ data:
   packing: concat_chunk
   heldout_manifest: configs/manifests/heldout.json
   probe_manifest: configs/manifests/probe.json
-  teacher_cache_dir: null
+
+kd:
+  tail_mode: renormalize          # kd_kl_topk pin: renormalize teacher top-k (brief §6)

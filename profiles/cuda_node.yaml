@@ -1,0 +1,10 @@
+# Machinery overlay: CUDA node phase — STUB, pinned when that phase starts
+# (amendment §4). Same arm files, different machinery; no science here.
+run:
+  device: cuda
+  kernel_backend: reference
+  precision: bf16
+  trunk_dtype: bf16
+  micro_batch_seqs: 4
+kd:
+  mode: cache                     # teacher cache is the CUDA-phase default (brief §6)

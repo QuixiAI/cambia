@@ -1,6 +1,7 @@
 # Arm 2 (plan §5): dense-LoRA control — isolates conditionality (claim C-2).
-# Same injection machinery with E=1, N=1, no router; rank 102 matches the ~82M trainable
-# budget with the router counted toward the match (plan §12.2; final rank pinned at C0).
+# Same injection machinery with E=1, N=1, no router. Rank re-derived per amendment §1.1:
+# r=101 -> 82,517,505 trainable vs primary 82,145,280 (+0.45%, within the 2% band;
+# r=102 would be +1.46%). See DECISIONS.md #13.
 run:
   run_name: lora-control-100bt-s0
   output_dir: outputs/lora-control-100bt-s0
@@ -17,16 +18,15 @@ run:
   wandb_project: cambia
 
 model:
-  base_model: google/gemma-4-E2B
+  base_model: unsloth/gemma-4-E2B-it
   base_revision: main
   d_model: 1536
   n_layers: 35
   d_ff: 6144
   num_experts: 1
   top_k: 1
-  rank: 102
+  rank: 101
   adapter_init: pissa
-  per_expert_bases: false
 
 router:
   variant: none
@@ -50,7 +50,7 @@ optim:
   warmup_tokens: 1000000000
 
 data:
-  tokenizer: google/gemma-4-E2B
+  tokenizer: unsloth/gemma-4-E2B-it
   tokenizer_revision: main
   seq_len: 4096
   primary_dataset: HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled
@@ -62,4 +62,6 @@ data:
   packing: concat_chunk
   heldout_manifest: configs/manifests/heldout.json
   probe_manifest: configs/manifests/probe.json
-  teacher_cache_dir: null
+
+kd:
+  tail_mode: renormalize          # kd_kl_topk pin: renormalize teacher top-k (brief §6)

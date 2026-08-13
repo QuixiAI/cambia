@@ -1,0 +1,74 @@
+# Arm 5 replacement (amendment §1.2): basis-family ladder, G_b=4.
+# Families share the router untouched: expert e = i*64 + j belongs to family i // (32/4).
+# Compares at MATCHED DATA, not matched params — the A1b question is about the shared-basis
+# constraint, not budget parity. 30BT vs the primary's 30BT checkpoint.
+run:
+  run_name: sweep-gb4-30bt-s0
+  output_dir: outputs/sweep-gb4-30bt-s0
+  seed: 0
+  device: auto
+  kernel_backend: reference
+  precision: bf16
+  token_budget: 30000000000
+  global_batch_tokens: 3997696    # ~4M (plan §4.3): 976 x 4096
+  micro_batch_seqs: 4             # pilot-tunable
+  telemetry_every_steps: 500
+  checkpoint_every_steps: 1000
+  wandb_enabled: false
+  wandb_project: cambia
+
+model:
+  base_model: unsloth/gemma-4-E2B-it
+  base_revision: main             # pin by commit hash at C0 (plan §12.8)
+  d_model: 1536
+  n_layers: 35
+  d_ff: 6144
+  num_experts: 2048
+  top_k: 8
+  rank: 16
+  adapter_init: pissa
+  basis_families: 4
+
+router:
+  variant: product_key
+  query_dim: 256                  # plan §12.2 proposed default, per-layer W_q
+  sub_keys: [32, 64]
+  candidate_top_k: 8
+  shared_query_proj: false
+  query_batchnorm: false          # PEER/PKM balance trick; pilot decides (brief §4)
+  gate_norm: softmax              # plan §12.6 proposed default
+
+losses:
+  lambda_kd: 0.9                  # plan §12.3 proposed default
+  kd_temperature: 1.0
+  kd_top_k: 128                   # plan §12.4 proposed default
+  alpha_lb: 0.01                  # pilot sweeps {1e-2, 1e-3} (plan §4.2)
+  alpha_z: 0.001
+  teacher_model: google/gemma-4-E4B
+  teacher_revision: main          # pin by commit hash at C0
+
+optim:
+  lr_adapter: 0.0003
+  lr_router: 0.0001
+  weight_decay: 0.0
+  grad_clip: 1.0
+  schedule: cosine
+  final_lr_fraction: 0.1
+  warmup_tokens: 1000000000       # 1BT (plan §4.3)
+
+data:
+  tokenizer: unsloth/gemma-4-E2B-it
+  tokenizer_revision: main        # pin by commit hash at C0
+  seq_len: 4096                   # plan §12.5 proposed default
+  primary_dataset: HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled
+  primary_revision: main          # pin by commit hash at C0 (plan §12.8)
+  supplement_dataset: QuixiAI/QuixiMath-1B
+  supplement_revision: main
+  supplement_fraction: 0.01       # plan §12.1 proposed default
+  interleave_seed: 0
+  packing: concat_chunk
+  heldout_manifest: configs/manifests/heldout.json
+  probe_manifest: configs/manifests/probe.json
+
+kd:
+  tail_mode: renormalize          # kd_kl_topk pin: renormalize teacher top-k (brief §6)

@@ -1,0 +1,12 @@
+# Machinery overlay: Metal pilot — one Apple-silicon machine, 128 GB unified memory,
+# all compute on MPS (amendment §2/§4). Arms keep their science; this file may only
+# touch OVERLAY_ALLOWED_KEYS (enforced by the schema).
+run:
+  device: mps
+  kernel_backend: reference       # flips to metal per-op as tk_torch parity goes green (§5)
+  precision: bf16
+  trunk_dtype: bf16               # fp32 fallback kept loaded and ready
+  micro_batch_seqs: 1
+  token_budget_cap: 2000000000    # pilot: 1-2B tokens (plan C0.5); arm budget untouched
+kd:
+  mode: online                    # E4B resident alongside the student; no cache build

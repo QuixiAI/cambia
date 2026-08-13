@@ -53,3 +53,70 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
 
 10. **2026-08-13 · Logging:** JSONL always on (brief §2); wandb behind the `wandb`
     optional dependency extra and `run.wandb_enabled` config gate.
+
+## Amendment 1 (2026-08-13)
+
+11. **2026-08-13 · Amendment 1 adopted; stage 1 committed as accepted** (`dac5819`).
+
+12. **2026-08-13 · Router count verdict:** 14,192,640 adopted (amendment §1.1). The
+    stage-2 freeze audit will report the *exact live* trainable count of the active
+    router variant (incl. BatchNorm affine when that balance path is on), with the
+    estimator as the expected value, not the reported one.
+
+13. **2026-08-13 · Dense-LoRA control rank re-derived: r=101** (was 102). Exact totals:
+    control 82,517,505 vs primary 82,145,280 → +0.45%, within the 2% band; r=102 would
+    be +1.46% and r=100 −0.55%. 101 minimizes |Δ|. Tests pin both totals.
+
+14. **2026-08-13 · Arm 5 replaced by the basis-family ladder** (amendment §1.2):
+    G_b ∈ {4, 8} via `model.basis_families`; family = i // (32/G_b), router untouched.
+    Cost over shared bases: +38,707,200 (G_b=4) / +90,316,800 (G_b=8) — matches the
+    amendment's +38.7M/+90.3M. Compares at **matched data, not matched params**; said
+    in the configs (`configs/sweeps/gb{4,8}.yaml`) and here.
+
+15. **2026-08-13 · Platform contract** (amendment §2): one Apple-silicon machine,
+    128 GB unified; all compute on MPS; `cpu` removed from the device enum; no DDP;
+    `PYTORCH_ENABLE_MPS_FALLBACK` refused at trainer startup; `run.trunk_dtype` fp32
+    fallback flag added. The MPS-only tensor fixture lands with the anchors (stage 3).
+
+16. **2026-08-13 · Config overlays** (amendment §4): arm files carry science; profile
+    overlays carry machinery, restricted to `OVERLAY_ALLOWED_KEYS` (device, backend,
+    precision, trunk_dtype, microbatch, token_budget_cap, cadences, wandb, kd.mode /
+    teacher_quant / cache_dir) — enforced in `apply_profile`, tested. Shipped
+    `profiles/metal_pilot.yaml` (online KD, 2B cap) and `profiles/cuda_node.yaml` stub.
+
+17. **2026-08-13 · KD modes** (amendment §4): new `kd` config section. `mode: cache`
+    is the schema default (brief §6 semantics; CUDA-phase default), Metal pilot
+    overlays `online`. The online path and the cache-agreement check are one
+    comparison. `kd.tail_mode` pinned `renormalize` in every arm file (the brief-§6
+    top-k renormalization; maps to tk_torch `kd_kl_topk.tail_mode`). `teacher_quant`
+    off until the logged 100-position spot-check gate passes.
+
+18. **2026-08-13 · Anchor redesign accepted** (amendment §3, lands stage 3): anchor 1
+    int64 exact-equality on mps; anchor 2 fp32 bitwise with decompose-first, per-op ULP
+    bounds only as documented exceptions; Kahan-summed fp32 reference as the precision
+    referee; anchors 3-5 on mps.
+
+19. **2026-08-13 · QuixiCore-Metal integration registered** (amendment §5): `tk_torch`
+    (local source `~/QuixiCore/QuixiCore-Metal`) is a dependency of `kernels/metal`;
+    thin autograd.Function wrappers, one op per PR, gradcheck-vs-eager parity at pinned
+    tolerances; ops default-off until green. Adoption order: KD/CE losses → fused
+    AdamW → GeGLU/RMSNorm → attention bwd chain → quantized teacher +
+    lm_head_candidates → MoE grouped GEMMs (control arms only). Pre-adoption pins:
+    GeGLU variant parity test vs gelu_pytorch_tanh; RoPE backward handled in-wrapper or
+    kept eager, tested. Kernel-parity suite is a LOCAL gate (`make verify`); CI runs
+    eager-only. No product-key router kernel — composed from matmuls + topk.
+
+20. **2026-08-13 · Base model switched to `unsloth/gemma-4-E2B-it`** (user directive:
+    ungated). Two deltas vs plan §2.1, flagged per the reality-wins rule: (a) mirror
+    repo rather than `google/gemma-4-E2B`; (b) **instruction-tuned variant** where the
+    plan specified pretrained-not-`-it`. Open question for the user: the teacher is
+    still `google/gemma-4-E4B`, which is presumably gated the same way and is a *base*
+    variant — a base-teacher/-it-student pair muddies the E2B→E4B capture ratio.
+    Candidate resolution: `unsloth/gemma-4-E4B-it` if it resolves. Needs a pin before
+    stage 6 (teacher path) — stage 2 only needs the student trunk.
+
+21. **2026-08-13 · Fused Cambia layer registered on the authoring queue, NOT started**
+    (amendment §6): fused modulated-MLP (trunk GEMMs + V^T reads + gathered r×r mixes +
+    U injections + per-lane GeGLU + gated accumulation + collapsed down path), lane
+    tensor never in global memory; forward-only first inside activation-checkpoint
+    recompute. Gate: stage-7 smoke profile + explicit user go.

@@ -27,5 +27,5 @@ def test_importable(name):
 @pytest.mark.parametrize("name", ["cambia.kernels.metal", "cambia.kernels.hip"])
 def test_backend_placeholders_signal_unavailable(name):
     # The backend contract (AUM pattern): ImportError == backend unavailable.
-    with pytest.raises(ImportError, match="not implemented"):
+    with pytest.raises(ImportError, match="kernel_backend='reference'"):
         importlib.import_module(name)

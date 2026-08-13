@@ -6,10 +6,17 @@ from pathlib import Path
 import pytest
 import yaml
 
-from cambia.config import CambiaConfig, ConfigError, estimated_trainable_params
+from cambia.config import (
+    CambiaConfig,
+    ConfigError,
+    apply_profile,
+    estimated_trainable_params,
+)
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
+PROFILE_DIR = Path(__file__).resolve().parents[1] / "profiles"
 CONFIG_FILES = sorted(CONFIG_DIR.rglob("*.yaml"))
+PROFILE_FILES = sorted(PROFILE_DIR.glob("*.yaml"))
 
 
 def _load(name: str) -> CambiaConfig:
@@ -31,8 +38,11 @@ def test_expected_arms_present():
         "e256",
         "e16384",
         "mix_ablation",
+        "gb4",
+        "gb8",
     }
     assert expected <= names, f"missing arm configs: {expected - names}"
+    assert {p.stem for p in PROFILE_FILES} >= {"metal_pilot", "cuda_node"}
 
 
 @pytest.mark.parametrize("path", CONFIG_FILES, ids=lambda p: p.stem)
@@ -57,10 +67,21 @@ def test_lora_control_is_dense_and_budget_matched():
     cfg = _load("lora_control")
     assert cfg.router.variant == "none"
     m = cfg.model
-    assert (m.num_experts, m.top_k, m.rank) == (1, 1, 102)
+    assert (m.num_experts, m.top_k, m.rank) == (1, 1, 101)  # re-derived, DECISIONS.md #13
     parts = estimated_trainable_params(cfg)
     assert parts["router"] == 0
-    assert 60e6 < parts["total"] < 100e6
+    assert parts["total"] == 82_517_505
+    primary_total = estimated_trainable_params(_load("cambia_primary"))["total"]
+    assert abs(parts["total"] - primary_total) / primary_total < 0.02  # amendment §1.1
+
+
+def test_gb_ladder_costs_match_amendment():
+    shared = estimated_trainable_params(_load("cambia_primary"))["bases"]
+    for gb, extra in ((4, 38_707_200), (8, 90_316_800)):
+        cfg = _load(f"gb{gb}")
+        assert cfg.model.basis_families == gb
+        assert cfg.run.token_budget == 30_000_000_000  # matched data, not matched params
+        assert estimated_trainable_params(cfg)["bases"] - shared == extra
 
 
 def test_hash_router_has_no_router_params():
@@ -120,3 +141,44 @@ def test_yaml_roundtrip(tmp_path):
     out = tmp_path / "roundtrip.yaml"
     cfg.to_yaml(out)
     assert CambiaConfig.from_yaml(out) == cfg
+
+
+def test_cpu_device_rejected():
+    raw = _primary_dict()
+    raw["run"]["device"] = "cpu"  # platform contract: no CPU placement (amendment §2)
+    with pytest.raises(ConfigError, match="device"):
+        CambiaConfig.from_dict(raw)
+
+
+@pytest.mark.parametrize("arm", ["cambia_primary", "lora_control", "smoke_100m"])
+@pytest.mark.parametrize("profile", ["metal_pilot", "cuda_node"])
+def test_every_arm_runs_under_every_profile(arm, profile):
+    (arm_path,) = [p for p in CONFIG_FILES if p.stem == arm]
+    cfg = CambiaConfig.from_yaml(arm_path, profile=PROFILE_DIR / f"{profile}.yaml")
+    assert cfg.run.device in {"mps", "cuda"}
+
+
+def test_metal_pilot_profile_machinery():
+    (arm_path,) = [p for p in CONFIG_FILES if p.stem == "cambia_primary"]
+    cfg = CambiaConfig.from_yaml(arm_path, profile=PROFILE_DIR / "metal_pilot.yaml")
+    assert cfg.run.device == "mps"
+    assert cfg.kd.mode == "online"
+    assert cfg.run.effective_token_budget() == 2_000_000_000  # capped, science untouched
+    assert cfg.run.token_budget == 100_000_000_000
+
+
+def test_profile_may_not_touch_science():
+    raw = _primary_dict()
+    with pytest.raises(ConfigError, match="machinery only"):
+        apply_profile(raw, {"model": {"rank": 32}})
+    with pytest.raises(ConfigError, match="machinery only"):
+        apply_profile(raw, {"run": {"token_budget": 1}})
+    with pytest.raises(ConfigError, match="machinery only"):
+        apply_profile(raw, {"kd": {"tail_mode": "tail"}})
+
+
+def test_kd_pins():
+    cfg = _load("cambia_primary")
+    assert cfg.kd.tail_mode == "renormalize"  # kd_kl_topk pin (brief §6, amendment §5)
+    assert cfg.kd.mode == "cache"  # schema default; metal_pilot overlays online
+    assert cfg.kd.teacher_quant is False  # gated on the agreement spot-check

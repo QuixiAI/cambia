@@ -18,14 +18,17 @@ from typing import Any, Union, get_args, get_origin, get_type_hints
 import yaml
 
 __all__ = [
+    "OVERLAY_ALLOWED_KEYS",
     "CambiaConfig",
     "ConfigError",
     "DataConfig",
+    "KDConfig",
     "LossConfig",
     "ModelConfig",
     "OptimConfig",
     "RouterConfig",
     "RunConfig",
+    "apply_profile",
     "estimated_trainable_params",
 ]
 
@@ -39,12 +42,17 @@ class RunConfig:
     run_name: str
     output_dir: str = "outputs"
     seed: int = 0
-    # "auto" resolves mps > cuda > cpu; first runs train on Apple silicon (DECISIONS.md #2).
+    # "auto" resolves mps > cuda. CPU placement is banned by the platform contract
+    # (amendment §2); first runs train on Apple silicon (DECISIONS.md #2, #15).
     device: str = "auto"
-    # "reference" is the eager oracle path (plan §7); "metal"/"hip" are reserved backends.
+    # "reference" is the eager oracle path (plan §7); "metal" flips on only tk_torch ops
+    # with green parity tests (amendment §5); "hip" is reserved.
     kernel_backend: str = "reference"
     precision: str = "bf16"
+    trunk_dtype: str = "bf16"  # fp32 fallback kept loaded and ready (amendment §2)
     token_budget: int = 100_000_000_000
+    # Profile-overlay cap (e.g. the Metal pilot); the arm keeps its science budget.
+    token_budget_cap: int | None = None
     global_batch_tokens: int = 3_997_696  # ≈4M (plan §4.3), kept a multiple of seq_len
     micro_batch_seqs: int = 4
     telemetry_every_steps: int = 500
@@ -52,10 +60,16 @@ class RunConfig:
     wandb_enabled: bool = False
     wandb_project: str = "cambia"
 
+    def effective_token_budget(self) -> int:
+        if self.token_budget_cap is None:
+            return self.token_budget
+        return min(self.token_budget, self.token_budget_cap)
+
 
 @dataclass
 class ModelConfig:
-    base_model: str = "google/gemma-4-E2B"
+    # Ungated mirror, -it variant (user pin; plan §2.1 said pretrained — DECISIONS.md #20).
+    base_model: str = "unsloth/gemma-4-E2B-it"
     base_revision: str = "main"  # pin by commit hash at C0 (plan §12.8)
     # Trunk geometry per plan §2.1; verified against the real checkpoint at stage 2.
     d_model: int = 1536
@@ -65,7 +79,9 @@ class ModelConfig:
     top_k: int = 8  # N, experts per token per layer
     rank: int = 16  # r
     adapter_init: str = "pissa"  # "pissa" | "covariance" (covariance is a stubbed option)
-    per_expert_bases: bool = False  # arm 5 (Tier-1 form); geometry pinned at C0 (plan §12.7)
+    # G_b basis-family ladder (amendment §1.2): expert e = i*64+j belongs to family
+    # i // (sub_keys[0] / G_b); router untouched. 1 = shared bases (the primary).
+    basis_families: int = 1
 
 
 @dataclass
@@ -104,8 +120,21 @@ class OptimConfig:
 
 
 @dataclass
+class KDConfig:
+    """KD machinery (amendment §4); the loss math itself lives in LossConfig."""
+
+    # "online": teacher resident alongside the student, inline under no_grad
+    # (Metal-pilot default via profile overlay). "cache": brief §6, CUDA-phase default.
+    # The online path doubles as the live-teacher cache-agreement check.
+    mode: str = "cache"
+    teacher_quant: bool = False  # gated: logged agreement spot-check vs bf16 teacher first
+    tail_mode: str = "renormalize"  # kd_kl_topk pin: "renormalize" | "tail" (amendment §5)
+    cache_dir: str | None = None
+
+
+@dataclass
 class DataConfig:
-    tokenizer: str = "google/gemma-4-E2B"
+    tokenizer: str = "unsloth/gemma-4-E2B-it"
     tokenizer_revision: str = "main"  # pin by commit hash at C0
     seq_len: int = 4096  # plan §12.5
     primary_dataset: str = "HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled"
@@ -117,7 +146,6 @@ class DataConfig:
     packing: str = "concat_chunk"  # concat-and-chunk to seq_len, document boundaries respected
     heldout_manifest: str = "configs/manifests/heldout.json"
     probe_manifest: str = "configs/manifests/probe.json"
-    teacher_cache_dir: str | None = None
 
 
 _SECTION_TYPES: dict[str, type] = {
@@ -125,9 +153,52 @@ _SECTION_TYPES: dict[str, type] = {
     "model": ModelConfig,
     "router": RouterConfig,
     "losses": LossConfig,
+    "kd": KDConfig,
     "optim": OptimConfig,
     "data": DataConfig,
 }
+
+# Profile overlays are machinery only (amendment §4): the same arm file must run under
+# any overlay, so an overlay may never touch science (geometry, losses, data, seed,
+# token budget). This allowlist is the enforcement.
+OVERLAY_ALLOWED_KEYS = frozenset(
+    {
+        "run.device",
+        "run.kernel_backend",
+        "run.precision",
+        "run.trunk_dtype",
+        "run.micro_batch_seqs",
+        "run.token_budget_cap",
+        "run.telemetry_every_steps",
+        "run.checkpoint_every_steps",
+        "run.wandb_enabled",
+        "run.wandb_project",
+        "kd.mode",
+        "kd.teacher_quant",
+        "kd.cache_dir",
+    }
+)
+
+
+def apply_profile(arm: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+    """Merge a machinery overlay into an arm dict, rejecting science keys."""
+    if not isinstance(profile, dict):
+        raise ConfigError("profile root must be a mapping")
+    merged = {
+        section: dict(body) if isinstance(body, dict) else body for section, body in arm.items()
+    }
+    for section, body in profile.items():
+        if not isinstance(body, dict):
+            raise ConfigError(f"profile section '{section}' must be a mapping")
+        for key, value in body.items():
+            path = f"{section}.{key}"
+            if path not in OVERLAY_ALLOWED_KEYS:
+                raise ConfigError(
+                    f"profile overlay may not set '{path}': machinery only; "
+                    f"arm identity never forks by platform (amendment §4)"
+                )
+            merged.setdefault(section, {})[key] = value
+    return merged
 
 
 def _coerce(value: Any, ftype: Any, ctx: str) -> Any:
@@ -184,6 +255,7 @@ class CambiaConfig:
     model: ModelConfig = field(default_factory=ModelConfig)
     router: RouterConfig = field(default_factory=RouterConfig)
     losses: LossConfig = field(default_factory=LossConfig)
+    kd: KDConfig = field(default_factory=KDConfig)
     optim: OptimConfig = field(default_factory=OptimConfig)
     data: DataConfig = field(default_factory=DataConfig)
 
@@ -205,10 +277,16 @@ class CambiaConfig:
         return cfg
 
     @classmethod
-    def from_yaml(cls, path: str | Path) -> CambiaConfig:
+    def from_yaml(cls, path: str | Path, profile: str | Path | None = None) -> CambiaConfig:
+        """Load an arm config, optionally merged with a machinery profile overlay."""
         raw = yaml.safe_load(Path(path).read_text())
         if not isinstance(raw, dict):
             raise ConfigError(f"{path}: config root must be a mapping")
+        if profile is not None:
+            overlay = yaml.safe_load(Path(profile).read_text())
+            if not isinstance(overlay, dict):
+                raise ConfigError(f"{profile}: profile root must be a mapping")
+            raw = apply_profile(raw, overlay)
         return cls.from_dict(raw)
 
     def to_dict(self) -> dict[str, Any]:
@@ -218,6 +296,7 @@ class CambiaConfig:
         Path(path).write_text(yaml.safe_dump(self.to_dict(), sort_keys=False))
 
     def validate(self) -> None:
+        kd = self.kd
         m, r, lo, op, da, run = (
             self.model,
             self.router,
@@ -239,6 +318,7 @@ class CambiaConfig:
             m.adapter_init in {"pissa", "covariance"},
             f"model.adapter_init '{m.adapter_init}' not in {{pissa, covariance}}",
         )
+        req(m.basis_families >= 1, "model.basis_families must be >= 1")
 
         req(
             r.variant in {"product_key", "hash", "staged", "none"},
@@ -260,6 +340,10 @@ class CambiaConfig:
                 r.candidate_top_k >= 1 and r.candidate_top_k**2 >= m.top_k,
                 "router.candidate_top_k^2 must cover model.top_k",
             )
+            req(
+                n1 % m.basis_families == 0,
+                f"basis-family ladder: sub_keys[0]={n1} must divide by G_b={m.basis_families}",
+            )
         elif r.variant == "hash":
             req(r.gate_norm == "uniform", "hash router uses fixed uniform gates (brief §4)")
         elif r.variant == "none":
@@ -272,6 +356,12 @@ class CambiaConfig:
         req(lo.kd_temperature > 0, "losses.kd_temperature must be > 0")
         req(lo.kd_top_k >= 1, "losses.kd_top_k must be >= 1")
         req(lo.alpha_lb >= 0 and lo.alpha_z >= 0, "loss coefficients must be >= 0")
+
+        req(kd.mode in {"online", "cache"}, f"kd.mode '{kd.mode}' not in {{online, cache}}")
+        req(
+            kd.tail_mode in {"renormalize", "tail"},
+            f"kd.tail_mode '{kd.tail_mode}' not in {{renormalize, tail}}",
+        )
 
         req(op.lr_adapter > 0 and op.lr_router > 0, "learning rates must be > 0")
         req(
@@ -288,9 +378,10 @@ class CambiaConfig:
         req(0 <= da.supplement_fraction < 1, "data.supplement_fraction must be in [0, 1)")
         req(da.packing == "concat_chunk", f"data.packing '{da.packing}' not supported")
 
+        # No CPU device placement anywhere — platform contract (amendment §2).
         req(
-            run.device in {"auto", "mps", "cuda", "cpu"},
-            f"run.device '{run.device}' not in {{auto, mps, cuda, cpu}}",
+            run.device in {"auto", "mps", "cuda"},
+            f"run.device '{run.device}' not in {{auto, mps, cuda}}",
         )
         req(
             run.kernel_backend in {"reference", "metal", "hip"},
@@ -300,7 +391,15 @@ class CambiaConfig:
             run.precision in {"bf16", "fp32"},
             f"run.precision '{run.precision}' not in {{bf16, fp32}}",
         )
+        req(
+            run.trunk_dtype in {"bf16", "fp32"},
+            f"run.trunk_dtype '{run.trunk_dtype}' not in {{bf16, fp32}}",
+        )
         req(run.token_budget > 0, "run.token_budget must be > 0")
+        req(
+            run.token_budget_cap is None or run.token_budget_cap > 0,
+            "run.token_budget_cap must be > 0 when set",
+        )
         req(run.micro_batch_seqs > 0, "run.micro_batch_seqs must be > 0")
         req(
             run.global_batch_tokens > 0 and run.global_batch_tokens % da.seq_len == 0,
@@ -319,8 +418,7 @@ def estimated_trainable_params(cfg: CambiaConfig) -> dict[str, int]:
     """
     m, r = cfg.model, cfg.router
     a_table = m.num_experts * m.n_layers * 3 * m.rank * m.rank
-    bases_multiplier = m.num_experts if m.per_expert_bases else 1
-    bases = m.n_layers * 3 * (m.d_model + m.d_ff) * m.rank * bases_multiplier
+    bases = m.n_layers * 3 * (m.d_model + m.d_ff) * m.rank * m.basis_families
     if r.variant in {"product_key", "staged"}:
         w_q = r.query_dim * m.d_model * (1 if r.shared_query_proj else m.n_layers)
         keys = m.n_layers * sum(r.sub_keys) * (r.query_dim // 2)

@@ -23,10 +23,21 @@ cambia/
   kernels/              reserved fused backends: metal/ (Apple silicon), hip/ (ROCm);
                         the eager reference path is the permanent oracle
   config.py             run-config schema — one YAML per arm, unknown keys are errors
-configs/                arm configs (plan §5) + sweeps/ + manifests/
+configs/                arm configs (plan §5, science only) + sweeps/ + manifests/
+profiles/               machinery overlays (device, KD mode, microbatch, budget cap);
+                        arm identity never forks by platform (amendment §4)
 tests/                  CI-gating suite; verification anchors land at stage 3
 report/                 figures, memos, C-gate readouts
 ```
+
+## Platform contract (amendment §2)
+
+One Apple-silicon machine (128 GB unified memory); **all compute on MPS** — no CPU
+device placement, no distributed machinery, and no `PYTORCH_ENABLE_MPS_FALLBACK`
+(the trainer refuses to start with it set; unsupported ops must fail loudly). Nothing
+hard-codes `mps`: device always comes from config, and the CUDA node returns later as
+`profiles/cuda_node.yaml`. Base checkpoint: `unsloth/gemma-4-E2B-it` (ungated mirror;
+see DECISIONS.md #20).
 
 ## Setup
 
@@ -41,20 +52,33 @@ uv run ruff check .
 
 ## Running an arm
 
-One YAML per arm; arms are configs, not code forks. The training loop lands at
+One YAML per arm; arms are configs, not code forks. Pick a machinery profile with
+`--profile` — the same arm file runs under any overlay. The training loop lands at
 build-order stage 7 — until then `train.py` parses and validates the config, then
 reports it is not implemented.
 
 ```sh
-uv run python -m cambia.train configs/cambia_primary.yaml   # arm 1: the model
-uv run python -m cambia.train configs/lora_control.yaml     # arm 2: conditionality control
-uv run python -m cambia.train configs/hash_router.yaml      # arm 3: router-intelligence control
-uv run python -m cambia.train configs/staged.yaml           # arm 4: staged curriculum
-uv run python -m cambia.train configs/smoke_100m.yaml       # 100M-token smoke run
-uv run python -m cambia.train configs/sweeps/nr16x8.yaml    # design-law / E sweeps ...
+uv run python -m cambia.train configs/cambia_primary.yaml --profile profiles/metal_pilot.yaml
+uv run python -m cambia.train configs/lora_control.yaml   --profile profiles/metal_pilot.yaml
+uv run python -m cambia.train configs/hash_router.yaml    --profile profiles/metal_pilot.yaml
+uv run python -m cambia.train configs/staged.yaml         --profile profiles/metal_pilot.yaml
+uv run python -m cambia.train configs/smoke_100m.yaml     --profile profiles/metal_pilot.yaml
+uv run python -m cambia.train configs/sweeps/gb4.yaml     --profile profiles/metal_pilot.yaml
 ```
 
-Seeds: s1/s2 arm variants differ from s0 only in `run.run_name` and `run.seed`.
+`configs/sweeps/` also holds the design-law (`nr16x8`, `nr4x32`), E-sweep (`e256`,
+`e16384`), mix-ablation, and basis-family-ladder (`gb4`, `gb8` — matched data, not
+matched params) arms. Seeds: s1/s2 variants differ from s0 only in `run.run_name` and
+`run.seed`.
+
+## Verification gates
+
+CI (macos-15 arm64) runs lint + the eager test suite. The tk_torch kernel-parity
+suite (amendment §5) requires full Xcode + the MetalToolchain component and therefore
+runs as a **local gate on the training machine**: `make verify` (lint + format + full
+pytest, kernel-parity included once those wrappers exist). A parity suite that
+silently never runs is worse than one honestly marked local — this is the honest
+marking.
 
 ## Build-order status (brief §11)
 
