@@ -1,0 +1,67 @@
+# Arm 3 (plan §5): hash-router control — isolates router intelligence (claim C-3).
+# Fixed random balanced top-8 assignment, deterministic, no router params, fixed
+# uniform gates (1/8); the A-table still trains. 100BT x 1 seed.
+run:
+  run_name: hash-router-100bt-s0
+  output_dir: outputs/hash-router-100bt-s0
+  seed: 0
+  device: auto
+  kernel_backend: reference
+  precision: bf16
+  token_budget: 100000000000
+  global_batch_tokens: 3997696
+  micro_batch_seqs: 4
+  telemetry_every_steps: 500
+  checkpoint_every_steps: 1000
+  wandb_enabled: false
+  wandb_project: cambia
+
+model:
+  base_model: google/gemma-4-E2B
+  base_revision: main
+  d_model: 1536
+  n_layers: 35
+  d_ff: 6144
+  num_experts: 2048
+  top_k: 8
+  rank: 16
+  adapter_init: pissa
+  per_expert_bases: false
+
+router:
+  variant: hash
+  gate_norm: uniform              # fully fixed uniform gates (brief §4)
+  hash_seed: 0
+
+losses:
+  lambda_kd: 0.9
+  kd_temperature: 1.0
+  kd_top_k: 128
+  alpha_lb: 0.0                   # no learned router -> no balance/z losses
+  alpha_z: 0.0
+  teacher_model: google/gemma-4-E4B
+  teacher_revision: main
+
+optim:
+  lr_adapter: 0.0003
+  lr_router: 0.0001               # unused (no router params)
+  weight_decay: 0.0
+  grad_clip: 1.0
+  schedule: cosine
+  final_lr_fraction: 0.1
+  warmup_tokens: 1000000000
+
+data:
+  tokenizer: google/gemma-4-E2B
+  tokenizer_revision: main
+  seq_len: 4096
+  primary_dataset: HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled
+  primary_revision: main
+  supplement_dataset: QuixiAI/QuixiMath-1B
+  supplement_revision: main
+  supplement_fraction: 0.01
+  interleave_seed: 0
+  packing: concat_chunk
+  heldout_manifest: configs/manifests/heldout.json
+  probe_manifest: configs/manifests/probe.json
+  teacher_cache_dir: null

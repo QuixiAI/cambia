@@ -1,0 +1,51 @@
+[project]
+name = "cambia"
+version = "0.1.0"
+description = "Cambia (cambia-2b-e2048-n8r16): 2048 routed rank-16 virtual experts on a frozen Gemma trunk, distilled from gemma-4-E4B"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.4",
+    "transformers>=4.53",
+    "datasets>=3.0",
+    "accelerate>=1.0",
+    "safetensors>=0.4.5",
+    "pyyaml>=6.0",
+    "numpy>=1.26",
+    "lm-eval>=0.4.5",
+]
+
+[project.optional-dependencies]
+wandb = ["wandb>=0.17"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cambia"]
+
+[tool.uv]
+# First-run platform is Apple silicon (Metal/MPS); the training node and future HIP
+# target are Linux. Windows is out of scope.
+environments = [
+    "sys_platform == 'darwin'",
+    "sys_platform == 'linux'",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

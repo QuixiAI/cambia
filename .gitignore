@@ -1,0 +1,18 @@
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# run artifacts
+outputs/
+wandb/
+
+# compiled kernels (JIT-built; never committed)
+*.metallib
+
+# macOS
+.DS_Store
