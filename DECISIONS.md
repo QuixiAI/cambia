@@ -247,3 +247,27 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     exact again for uniform gates at power-of-two k, and the accumulation is
     better-conditioned for real softmax gates. Anchor 2's loop reference mirrors the
     same tree order and stays bitwise.
+
+33. **2026-08-13 · Stage-4 router decisions and platform findings:**
+    (a) **Product-key selection is EXACT for c >= k**, not approximate: the true
+    top-k of the separable sum s1[i]+s2[j] must have both halves in their per-space
+    top-k, so the c*c candidate grid provably contains it — tested as equality
+    against brute-force top-8-of-2048. Genuinely approximate only when c < k (the
+    nr16x8 arm's regime); brief §4's "approximate" language applies there.
+    (b) **Router-dtype invariant:** every router returns fp32 gates; the collapsed
+    forward accumulates gated lanes in fp32 (type promotion) and casts once after
+    the pairwise drain. Softmax gates sum to 1 within fp32 ulp (~1e-7), far inside
+    bf16 spacing, so the cast-back keeps the zero-A identity BITWISE on the bf16
+    trunk even for the softmax-gates form (asserted by the product-key local gate).
+    (c) **MPS int64 modulo is broken above 2^32** (measured: 96% of hash tokens
+    collapsed into one bucket; CPU disagrees on identical inputs). HashRouter keeps
+    all hash arithmetic below 2^31 (int32 multiply wraps correctly; remainder before
+    the sum). (d) **index_add_ float atomics are run-to-run nondeterministic on
+    MPS**: k-means cluster sums use chunked one-hot GEMMs instead; integer bincount
+    is order-invariant and stays. k-means init is farthest-point (deterministic
+    given the seeded first pick, robust to split-cluster local optima).
+    (e) **Staged k-means factorized through the product structure**: n1 clusters of
+    q1 and n2 of q2 (2048 unstructured clusters would ignore the i*n2+j key
+    factorization). Freeze/unfreeze methods on the router; the token schedule is
+    trainer logic (stage 7). (f) sigmoid_norm gates implemented (plan §12.6 keeps
+    softmax as default); shared W_q remains a stubbed option that raises.

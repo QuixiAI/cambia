@@ -121,7 +121,7 @@ def loop_reference_forward(
     flat_zg = z_g_all.reshape(-1, d_ff)
     flat_zu = z_u_all.reshape(-1, d_ff)
     flat_idx = idx.reshape(-1, idx.shape[-1])
-    flat_g = gates.reshape(-1, gates.shape[-1])
+    flat_g = gates.float().reshape(-1, gates.shape[-1])  # mirrors production (#33)
     u_g_t, u_u_t = ad.U_g.T.contiguous(), ad.U_u.T.contiguous()
     hbars, cs = [], []
     for t in range(flat_x.shape[0]):
@@ -141,8 +141,8 @@ def loop_reference_forward(
             g_k = flat_g[t, k].unsqueeze(-1)
             pairwise_push(hbar_slots, g_k * h)
             pairwise_push(c_slots, g_k * c_k)
-        hbars.append(pairwise_drain(hbar_slots))
-        cs.append(pairwise_drain(c_slots))
+        hbars.append(pairwise_drain(hbar_slots).to(x.dtype))
+        cs.append(pairwise_drain(c_slots).to(x.dtype))
     hbar_all = torch.stack(hbars).reshape(*x.shape[:-1], d_ff)
     c_all = torch.stack(cs).reshape(*x.shape[:-1], -1)
     return mlp.down_proj(hbar_all) + c_all @ ad.U_d.T.contiguous()  # shared op

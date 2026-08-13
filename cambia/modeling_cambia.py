@@ -162,6 +162,11 @@ class CambiaMLP(nn.Module):
         """
         mlp, ad = self.mlp, self.adapter
         dtype = x.dtype
+        # Router-dtype invariant (DECISIONS #33): gates fp32, lane accumulation in
+        # fp32 via type promotion, ONE cast back after the drain. Softmax gates sum
+        # to 1 within fp32 ulp (~1e-7), far inside bf16 spacing, so the cast-back
+        # keeps the zero-A identity bitwise even on a bf16 trunk.
+        gates = gates.float()
         z_g = mlp.gate_proj(x)  # [..., d_f]   frozen
         z_u = mlp.up_proj(x)  # [..., d_f]   frozen
         t_g = x @ ad.V_g.to(dtype)  # [..., r]     thin reads, once per token
@@ -192,8 +197,8 @@ class CambiaMLP(nn.Module):
             if stats is not None:
                 stats["dg"] = max(stats["dg"], dg.abs().max().item())
                 stats["du"] = max(stats["du"], du.abs().max().item())
-        hbar = pairwise_drain(hbar_slots)
-        c = pairwise_drain(c_slots)
+        hbar = pairwise_drain(hbar_slots).to(dtype)
+        c = pairwise_drain(c_slots).to(dtype)
         y = mlp.down_proj(hbar) + c @ ad.U_d.to(dtype).T.contiguous()
         if stats is not None:
             stats["c"] = c.abs().max().item()
@@ -228,8 +233,9 @@ def cambiafy(
 ) -> list[CambiaMLP]:
     """Wrap every LM layer's mlp in a CambiaMLP. Trunk params are frozen first.
 
-    router_factory(layer_idx, d_model) -> nn.Module implementing
-    x -> (idx [..., k] int64, gates [..., k]).
+    router_factory(layer_idx, d_model, device) -> nn.Module implementing
+    x -> (idx [..., k] int64, gates [..., k] fp32). See
+    router.router_factory_from_config for the config-driven one.
     """
     from cambia.trunk import freeze_all
 
@@ -246,7 +252,7 @@ def cambiafy(
         adapter = CambiaAdapter(d_model, d_ff, cfg.model.num_experts, cfg.model.rank, device=device)
         if cfg.model.adapter_init == "pissa":
             pissa_init_(adapter, mlp, seed=cfg.run.seed + i)
-        layer.mlp = CambiaMLP(mlp, adapter, router_factory(i, d_model))
+        layer.mlp = CambiaMLP(mlp, adapter, router_factory(i, d_model, device))
         wrapped.append(layer.mlp)
     return wrapped
 

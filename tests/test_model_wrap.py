@@ -64,7 +64,7 @@ def _tiny_cambia_cfg() -> CambiaConfig:
 
 
 def _wrap(model, cfg):
-    return cambiafy(model, cfg, router_factory=lambda i, d: HashRouter(E_TINY, K_TINY, seed=i))
+    return cambiafy(model, cfg, router_factory=lambda i, d, dev: HashRouter(E_TINY, K_TINY, seed=i))
 
 
 @requires_mps
@@ -141,3 +141,67 @@ def test_double_wrap_refused():
     _wrap(model, cfg)
     with pytest.raises(ValueError, match="already cambiafied"):
         _wrap(model, cfg)
+
+
+def _tiny_pk_cfg() -> CambiaConfig:
+    return CambiaConfig.from_dict(
+        {
+            "run": {"run_name": "tiny-pk-wrap-test", "device": "mps"},
+            "model": {
+                "d_model": 32,
+                "n_layers": 4,
+                "d_ff": 48,
+                "n_wide_layers": 2,
+                "num_experts": E_TINY,
+                "top_k": K_TINY,
+                "rank": R_TINY,
+                "adapter_init": "pissa",
+            },
+            "router": {
+                "variant": "product_key",
+                "query_dim": 8,
+                "sub_keys": [4, 4],
+                "candidate_top_k": 4,  # c*c = 16 >= top_k = 8; c >= sqrt coverage
+            },
+        }
+    )
+
+
+@requires_mps
+def test_anchor4_zero_a_identity_product_key():
+    """Anchor 4, softmax-gates form: gates sum to 1 only within fp32 ulp, so the
+    identity is allclose at the brief's tolerance (fp32 atol <= 1e-5), while the
+    correction tensors are still exactly zero. On the bf16 real trunk the fp32
+    lane accumulation makes this bitwise — the local gate asserts that."""
+    from cambia.router import router_factory_from_config
+
+    device = torch.device("mps")
+    model = _tiny_gemma(device)
+    cfg = _tiny_pk_cfg()
+    ids = torch.randint(0, 160, (2, 12), device=device)
+    with torch.no_grad():
+        baseline = model(ids).logits.clone()
+    wrapped = cambiafy(model, cfg, router_factory=router_factory_from_config(cfg))
+    for w in wrapped:
+        w.capture_stats = True
+    with torch.no_grad():
+        logits = model(ids).logits
+    for i, w in enumerate(wrapped):
+        assert w.last_stats == {"dg": 0.0, "du": 0.0, "c": 0.0}, f"layer {i}: {w.last_stats}"
+    max_d = (logits - baseline).abs().max().item()
+    assert max_d <= 1e-5, f"zero-A (softmax gates) identity: max|dlogit|={max_d:.3e}"
+
+
+@requires_mps
+def test_freeze_audit_counts_product_key_router():
+    from cambia.router import router_factory_from_config
+
+    device = torch.device("mps")
+    model = _tiny_gemma(device)
+    cfg = _tiny_pk_cfg()
+    cambiafy(model, cfg, router_factory=router_factory_from_config(cfg))
+    parts = estimated_trainable_params(cfg)
+    # router estimate: per layer W_q (8*32) + keys (4+4)*(8//2) = 256 + 32 = 288
+    assert parts["router"] == 4 * (8 * 32 + (4 + 4) * 4)
+    audit = freeze_audit(model, expect_trainable=parts["total"])
+    assert audit["trainable_params"] == parts["total"]

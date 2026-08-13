@@ -102,7 +102,9 @@ marking.
 - [x] 3. Collapsed forward + verification anchors 1-4 (gate) — anchor 2 bitwise,
        anchor 4 bitwise on the REAL checkpoint (max|Δlogit| = 0.0; local gate
        `RUN_LOCAL_GATES=1`); findings in DECISIONS #31-32
-- [ ] 4. Router + variants + unit tests
+- [x] 4. Router + variants + unit tests — product-key selection proven exact vs
+       brute force (c >= k); zero-A bitwise on the real checkpoint under softmax
+       gates too; MPS int64-modulo + float-atomics findings in DECISIONS #33
 - [ ] 5. Losses + anchor 5 (single-batch overfit)
 - [ ] 6. Data pipeline + audit; teacher-cache builder + validation mode
 - [ ] 7. Train loop + resume test + telemetry; 100M smoke run
