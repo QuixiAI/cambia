@@ -173,3 +173,19 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     `configs/manifests/revisions.json` (all repos, incl. the five held-out-only
     sets). Per-tensor hash manifest + google-origin spot-comparison: stage-2 loader
     work, recorded when run.
+
+29. **2026-08-13 · Stage-2 trunk audit run and green** (findings, checkpoint wins):
+    (a) **head_dim is heterogeneous** — layers 4,9,14,19,24,29,34 (every 5th) use 512,
+    the rest 256; plan §2.1's uniform "head_dim 256" is wrong for 7/35 layers. FFN
+    geometry is uniform (d_ff 6144 everywhere), so adapter shapes are UNAFFECTED;
+    the finding matters only to future attention-side kernels / KV-cache sizing.
+    transformers 5 surfaces this via per-layer configs (heterogeneity API), which
+    verify_geometry now resolves. (b) **google origins are NOT gated** (amendment 2
+    §7's expectation didn't hold; they're openly reachable, single-file layout);
+    spot byte-comparison vs `google/gemma-4-E2B-it`: **8/8 tensors match** — the
+    unsloth mirror is byte-identical on the sample; drift question closed.
+    (c) Freeze audit exact: trainable = 0, total = 5,104,297,504
+    (language_model 4,628,569,344 · audio_tower 304,824,608 · vision_tower
+    167,364,608 · embed_audio 2,359,296 · embed_vision 1,179,648).
+    (d) Per-tensor sha256 manifest committed: 2,011 tensors,
+    `configs/manifests/trunk_tensors.json`.

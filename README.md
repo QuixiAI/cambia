@@ -71,6 +71,19 @@ uv run python -m cambia.train configs/sweeps/gb4.yaml     --profile profiles/met
 matched params) arms. Seeds: s1/s2 variants differ from s0 only in `run.run_name` and
 `run.seed`.
 
+## Stage-2 trunk audit
+
+```sh
+uv run python -m cambia.trunk configs/cambia_primary.yaml \
+    --manifest configs/manifests/trunk_tensors.json --origin-compare 8
+```
+
+Downloads the pinned checkpoint, cross-checks plan §2.1 geometry (checkpoint wins;
+mismatches are reported findings), writes the per-tensor sha256 manifest, spot
+byte-compares a sample against the gated `google/` origin when reachable, and runs
+the freeze audit (exact live trainable count — must be 0 at trunk stage). All repo
+revisions are pinned by commit hash in `configs/manifests/revisions.json`.
+
 ## Verification gates
 
 CI (macos-15 arm64) runs lint + the eager test suite. The tk_torch kernel-parity
@@ -83,7 +96,9 @@ marking.
 ## Build-order status (brief §11)
 
 - [x] 1. Repo scaffold, env lockfile, CI (pytest + ruff), config schema
-- [ ] 2. Trunk loader + freeze audit + weight-dump cross-check
+- [x] 2. Trunk loader + freeze audit + weight-dump cross-check — findings in
+       DECISIONS #29 (heterogeneous head_dim; mirror byte-matches origin;
+       trainable = 0 exact)
 - [ ] 3. Collapsed forward + verification anchors 1-4 (gate)
 - [ ] 4. Router + variants + unit tests
 - [ ] 5. Losses + anchor 5 (single-batch overfit)
