@@ -129,5 +129,7 @@ than one honestly marked local — this is the honest marking.
        probe + held-out manifests committed; DECISIONS #35
 - [x] 7. Train loop + resume determinism + telemetry + wandb (smoke run
        pending user go; perf pass recorded in DECISIONS #38-40)
-- [ ] 8. Eval module; zero-A eval identity
+- [x] 8. Eval module — capture comparator (CIs + denominator gating), held-out
+       per-seq CE, worst-decile slicing, serving bench, routing trace, P-3
+       curves, lm-eval+IFEval glue, runnable pre-check; DECISIONS #41
 - [ ] 9. Pilot readiness report (acceptance checklist, brief §12)

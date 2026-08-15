@@ -439,3 +439,23 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     optimization is best-effort (no further eager heroics; the fused-Metal-layer
     authoring question is parked unless the user raises it — big runs happen on
     the MI300X where the same profile discipline names the HIP kernel queue).
+
+41. **2026-08-15 · Stage-8 eval decisions.** (a) Capture ratio implemented as the
+    generic two-baseline comparator on per-sequence paired scores: percentile
+    bootstrap on the ratio of mean gaps, denominator gap + CI always reported,
+    `gates` = denominator significance (plan §6; shares gap_with_ci with the
+    pre-check). (b) Dominant-expert tail metric: per sequence, the modal top-1
+    selection pooled across ALL layers and positions (aggregation choice recorded
+    here); worst decile of expert-group means vs overall. (c) Routing trace =
+    manual greedy decode loop with KV cache (serving semantics), per-generated-
+    token [layer, k] experts+gates; prefill not traced. (d) lm-eval task set pinned
+    in code (incl. IFEval per amendment 2 §5); unpinned task names are errors;
+    version pin = the lockfile. (e) P-3 instrument: loss ~ a + b·log(tokens) OLS
+    over a trailing window, residual-bootstrap slope CI, analytic crossover.
+    (f) Denominator pre-check now runnable end-to-end (E2B-it vs E4B-it per-source
+    held-out CE); the instruct-formatted slice is reported PENDING the instruct
+    pin, never silently skipped. (g) Zero-A eval identity comparisons are
+    single-instance (score, wrap in place, score) — two instances would confound
+    with cross-instance MPS ULP variance (#37); the tiny CI form uses the hash
+    arm for bitwise (uniform gates exact on fp32), mirroring the anchor-4
+    structure; the real bf16 model is bitwise for both arms.
