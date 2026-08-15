@@ -84,6 +84,20 @@ byte-compares a sample against the gated `google/` origin when reachable, and ru
 the freeze audit (exact live trainable count — must be 0 at trunk stage). All repo
 revisions are pinned by commit hash in `configs/manifests/revisions.json`.
 
+## Data tooling
+
+```sh
+uv run python -m cambia.data audit      # all 8 repos resolve at pins; Gemma-token recount
+uv run python -m cambia.data heldout    # (re)build the held-out shard manifest
+uv run python -m cambia.data probe      # build the format-stratified probe manifest
+uv run python -m cambia.cache_teacher benchmark   # E4B cache-rate measurement
+```
+
+Latest audit: `report/data_audit_2026-08-14.log` (all 8 repos green; QuixiMath at
+1.76 bytes/Gemma-token vs ~4.4 for web sources). The teacher cache builds at
+~1.9k tokens/s on this machine (≈614 days for 100BT) — hence `kd.mode: online`
+for the Metal pilot and cache building deferred to the CUDA phase.
+
 ## Verification gates
 
 CI (macos-15 arm64) runs lint + the eager test suite. The tk_torch kernel-parity
@@ -107,7 +121,8 @@ marking.
        gates too; MPS int64-modulo + float-atomics findings in DECISIONS #33
 - [x] 5. Losses + anchor 5 — chunked KD/CE (logits discipline), scatter-free
        balance loss, overfit CE 18→<0.1 in 250 steps; DECISIONS #34
-- [ ] 6. Data pipeline + audit; teacher-cache builder + validation mode
+- [x] 6. Data pipeline + audit (8/8 repos green); teacher cache + validation;
+       probe + held-out manifests committed; DECISIONS #35
 - [ ] 7. Train loop + resume test + telemetry; 100M smoke run
 - [ ] 8. Eval module; zero-A eval identity
 - [ ] 9. Pilot readiness report (acceptance checklist, brief §12)

@@ -298,3 +298,51 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     0.03 in 600 steps; the anchor asserts CE < 0.10 within 250 steps and the full
     grad-flow contract (frozen grads None; A nonzero at step 1; U/V zero at step 1
     BY ALGEBRA — dL/dU proportional to A — and nonzero once A moves).
+
+35. **2026-08-14 · Stage-6 data/cache decisions and findings:**
+    (a) **Packing**: concat-and-chunk to seq_len+1 (trainer shifts within the row),
+    remainder carried, BOS+doc+EOS separators — the -it tokenizer ships
+    add_bos_token=False (chat template inserts <bos> textually), so raw docs prepend
+    BOS explicitly. Doc boundaries + per-doc sources recorded per chunk.
+    (b) **Gemma-4 chat template reality**: markers are `<|turn>role\n`...`<turn|>`
+    (not gemma-3's start_of_turn); no `{% generation %}` support, so the assistant
+    CE mask comes from char-span matching mapped through fast-tokenizer offsets;
+    the closing `<turn|>` is masked IN (learn to end the turn). `enable_thinking`
+    defaults false in the template itself — the phase-1 pin holds by default, and
+    any thinking marker in a rendered row is a hard error.
+    (c) **Interleave is a deterministic token-deficit scheduler** (no RNG): plan
+    §3's fractions are TOKEN shares, and doc-level sampling misses them under
+    doc-length disparity (QuixiMath docs are ~20x shorter than finepdfs). Greedy
+    max-deficit feeding hits token targets exactly and is stronger than a seeded
+    schedule. The seeded doc-level interleave() is retained as a utility.
+    (d) **Held-out granularity finding**: web-source shards are ~1BT each (100
+    files per 100BT repo), so the minimum hold-out is ONE shard per source (~1BT,
+    ~5x the plan's ~200M target); QuixiMath's smaller files give 17 files ≈ 205M.
+    Eval slices subsample within the held-out shards. File sets frozen; est_tokens
+    refined by audit ratios. Exclusion is structural: the loader receives the
+    complement file list and never sees held-out URLs (tested).
+    (e) **Cache format**: safetensors per shard (values fp16, indices int32,
+    position p predicts token p+1), token-id sha256 in file metadata; join
+    verification hard-fails. Another MPS int64 finding: int64->int32 cast ON MPS is
+    unstable — token hashing transfers to CPU first, then casts (#33c family).
+    (f) Probe set: 7 strata (5 reserve sources + QuixiMath + chat), drawn from
+    held-out shards, hash-manifest committed; the chat stratum quota is RESERVED
+    pending the instruct pin. Tokenization/streaming run on host CPU by necessity;
+    the platform contract's MPS-only rule governs model compute.
+    (g) **Audit findings (all 8 repos now green** — report/data_audit_2026-08-14.log,
+    plan §12.8 closed): finepdfs reserve repos carry heterogeneous extra columns
+    across shards that break datasets schema casting — every loader path now goes
+    through the explicit-files parquet builder with columns=["text"] pruning (which
+    is also the training path, so audit exercises it). QuixiMath is a MULTI-CONFIG
+    repo; pinned to its `1B_tokens` config (revisions.json "dataset_configs"), with
+    hub file listings filtered to that subtree. Measured Gemma bytes/token: web
+    sources 4.08-4.84, **QuixiMath 1.76** (math is token-dense) — the flat estimate
+    was holding out ~half the math supplement; held-out builder now uses per-source
+    measured ratios (QuixiMath: 10 files ~212M tokens; web sources: 1-shard
+    granularity floor, ~550-840M each vs the plan's ~200M target — eval slices
+    subsample within).
+    (h) **Teacher benchmark (E4B-it bf16 on MPS, k=128 chunked top-k)**: ~1,886
+    tokens/s at batch 1, FLAT in batch size (compute-bound) — projected 100BT cache
+    build ≈ 614 days on this machine. Quantifies amendment §4's call: cache building
+    is CUDA-phase work; the Metal pilot runs kd.mode=online with the teacher at
+    ~1.9k tok/s inline.

@@ -1,0 +1,9 @@
+warning: `VIRTUAL_ENV=/Users/eric/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+{"repo": "HuggingFaceFW/finepdfs_edu_50BT-dclm_30BT-fineweb_edu_20BT-shuffled", "revision": "8904a958", "status": "ok", "sampled_docs": 32, "sample_bytes": 168639, "gemma_tokens": 38382, "bytes_per_gemma_token": 4.394}
+{"repo": "HuggingFaceFW/finepdfs_50BT-dclm_30BT-fineweb_edu_20BT-shuffled", "revision": "5688961c", "status": "ok", "sampled_docs": 32, "sample_bytes": 484156, "gemma_tokens": 118575, "bytes_per_gemma_token": 4.083}
+{"repo": "QuixiAI/QuixiMath-1B", "revision": "47e55937", "status": "ok", "sampled_docs": 32, "sample_bytes": 15334, "gemma_tokens": 8714, "bytes_per_gemma_token": 1.76}
+{"repo": "HuggingFaceFW/dclm_100BT-shuffled", "revision": "2fa015e4", "status": "ok", "sampled_docs": 32, "sample_bytes": 170287, "gemma_tokens": 38020, "bytes_per_gemma_token": 4.479}
+{"repo": "HuggingFaceFW/finepdfs_100BT-shuffled", "revision": "a007112b", "status": "ok", "sampled_docs": 32, "sample_bytes": 442151, "gemma_tokens": 104596, "bytes_per_gemma_token": 4.227}
+{"repo": "HuggingFaceFW/finepdfs_edu_100BT-shuffled", "revision": "bf02dfc1", "status": "ok", "sampled_docs": 32, "sample_bytes": 403843, "gemma_tokens": 91820, "bytes_per_gemma_token": 4.398}
+{"repo": "HuggingFaceFW/fineweb_100BT-shuffled", "revision": "ee855296", "status": "ok", "sampled_docs": 32, "sample_bytes": 99169, "gemma_tokens": 21624, "bytes_per_gemma_token": 4.586}
+{"repo": "HuggingFaceFW/fineweb_edu_100BT-shuffled", "revision": "be6b2a50", "status": "ok", "sampled_docs": 32, "sample_bytes": 221338, "gemma_tokens": 45744, "bytes_per_gemma_token": 4.839}

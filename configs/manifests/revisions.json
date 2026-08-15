@@ -17,5 +17,8 @@
   },
   "open_pins": {
     "data.instruct_dataset": "USER PIN (amendment 2 \u00a73.1)"
+  },
+  "dataset_configs": {
+    "QuixiAI/QuixiMath-1B": "1B_tokens"
   }
 }
