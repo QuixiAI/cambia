@@ -30,6 +30,7 @@ from cambia.config import CambiaConfig
 __all__ = [
     "CambiaAdapter",
     "CambiaMLP",
+    "apply_kernel_backend",
     "cambiafy",
     "find_lm_layers",
     "load_delta",
@@ -213,6 +214,28 @@ class CambiaMLP(nn.Module):
             stats["c"] = c.abs().max().item()
             self.last_stats = stats
         return y
+
+
+def apply_kernel_backend(wrapped: list[CambiaMLP], backend: str) -> None:
+    """Flip wrapped layers onto an accelerated backend. "reference" is a no-op.
+
+    "compile": torch.compile over corrected_forward only. Measured 3.6x on the
+    layer / 1.52x end-to-end forward, but REJECTED by the parity gate on bf16
+    trunks (DECISIONS #39): inductor fuses the lane accumulation into bf16
+    (breaking the fp32-lane contract — the #32 failure signature, zero-A maxdiff
+    1.94) and dynamo errors inside the checkpointed backward. The machinery stays
+    for re-evaluation; no profile enables it.
+    """
+    if backend == "reference":
+        return
+    if backend == "compile":
+        for w in wrapped:
+            w.corrected_forward = torch.compile(w.corrected_forward)
+        return
+    if backend in {"metal", "hip"}:
+        __import__(f"cambia.kernels.{backend}")  # placeholder: raises ImportError
+        return
+    raise ValueError(f"unknown kernel_backend '{backend}'")
 
 
 def find_lm_layers(model: nn.Module) -> nn.ModuleList:

@@ -48,6 +48,10 @@ def _mem_gb() -> float:
     return torch.mps.current_allocated_memory() / 1e9
 
 
+def _driver_gb() -> float:
+    return torch.mps.driver_allocated_memory() / 1e9
+
+
 def _phys_gb() -> float:
     return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
 
@@ -149,8 +153,9 @@ def bench_student(cfg: CambiaConfig, out_path: Path) -> dict:
 
     # Backward: T=1024 first, WITH activation checkpointing; project before 4096.
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.train()  # HF checkpointing engages only in train mode (DECISIONS #38)
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=1e-4)
+    opt = torch.optim.AdamW(params, lr=1e-4, fused=True)
 
     def step_at(width: int):
         sub_in = ids_full[:, : width + 1][:, :-1]
@@ -174,8 +179,9 @@ def bench_student(cfg: CambiaConfig, out_path: Path) -> dict:
         tok_s=round(n1k / t1k, 1),
         mem_before_gb=round(base_mem, 2),
         mem_after_gb=round(peak1k, 2),
+        driver_gb=round(_driver_gb(), 2),
     )
-    projected = base_mem + (peak1k - base_mem) * (seq / 1024) * 1.5  # margin
+    projected = base_mem + max(_driver_gb() - base_mem, peak1k - base_mem) * (seq / 1024) * 1.5
     rep.add(
         section="projection_T4096", projected_gb=round(projected, 2), budget_gb=round(budget_gb, 1)
     )
@@ -186,6 +192,7 @@ def bench_student(cfg: CambiaConfig, out_path: Path) -> dict:
             section="student_step_T4096_ckpt",
             tok_s=round(n4k / t4k, 1),
             mem_after_gb=round(_mem_gb(), 2),
+            driver_gb=round(_driver_gb(), 2),
         )
 
         def with_opt():

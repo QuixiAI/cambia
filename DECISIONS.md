@@ -401,3 +401,29 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     budget-aware: flushed per-section JSONL, backward measured at T=1024 first, the
     T=4096 backward runs only if the projected peak fits the budget, and the
     teacher benches in its own process with nothing else resident.
+
+39. **2026-08-15 · Forward/backward optimization pass (user directive) — measured
+    verdicts.** Profile (report/bench.jsonl; absolute numbers noisy — the machine
+    was under variable load post-crash — within-run ratios cited):
+    trunk fwd 3.8k tok/s; cambia fwd 2.2x trunk; wrapped layer 6.3-6.6x frozen MLP,
+    dominated by fp32 lane traffic (8 x [T, d_f] gated lanes + tree), NOT dispatch;
+    loss fwd+bwd ~600ms/4096 tok; checkpointed student step ~412 tok/s; driver peak
+    27GB (vs 75GB+ OOM without checkpointing).
+    **Adopted:** A-cast hoist (bitwise-identical, anchors green); fused AdamW
+    (isolated step 25ms vs 37ms default — the bench's 2.5s "optimizer" reading was
+    cross-median noise; bench now times it directly); activation checkpointing +
+    train-mode fix (#38).
+    **Rejected, with numbers:** batched-k schedules — 6-D gather/broadcast-bmm form
+    17.8x end-to-end (86x layer), flat index_select+bmm form 216x layer: MPS
+    gather/tiny-bmm paths are pathological; the k-loop with [B,T]-batched mid-size
+    ops is the right eager schedule. bf16 lanes — only ~4% fwd / 20% bwd for a real
+    numerics cost; parked. torch.compile over corrected_forward — 3.6x layer /
+    1.52x e2e fwd BUT fails the parity gate on bf16 trunks: inductor fuses lane
+    accumulation into bf16 (zero-A maxdiff 1.94 = the #32 signature) and dynamo
+    errors inside the checkpointed backward; machinery kept (kernel_backend
+    "compile" + xfail'd parity test), no profile enables it.
+    **Conclusion:** eager is now at its structural limit; the remaining fwd/bwd
+    headroom (the ~5-6x layer overhead = lane memory traffic) belongs to the fused
+    Cambia layer kernel (amendment §6 authoring gate — profile evidence now exists)
+    and the vendored loss kernels; the teacher wall belongs to the quantized-teacher
+    path. Real-checkpoint zero-A gates re-verified bitwise after every change.

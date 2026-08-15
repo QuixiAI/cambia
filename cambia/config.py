@@ -45,8 +45,9 @@ class RunConfig:
     # "auto" resolves mps > cuda. CPU placement is banned by the platform contract
     # (amendment §2); first runs train on Apple silicon (DECISIONS.md #2, #15).
     device: str = "auto"
-    # "reference" is the eager oracle path (plan §7); "metal" flips on only tk_torch ops
-    # with green parity tests (amendment §5); "hip" is reserved.
+    # "reference" is the eager oracle path (plan §7); "compile" is torch.compile
+    # over the collapsed forward (parity-gated, DECISIONS #39); "metal" flips on
+    # vendored ops with green parity tests (amendment §5); "hip" is reserved.
     kernel_backend: str = "reference"
     precision: str = "bf16"
     trunk_dtype: str = "bf16"  # fp32 fallback kept loaded and ready (amendment §2)
@@ -433,8 +434,8 @@ class CambiaConfig:
             f"run.device '{run.device}' not in {{auto, mps, cuda}}",
         )
         req(
-            run.kernel_backend in {"reference", "metal", "hip"},
-            f"run.kernel_backend '{run.kernel_backend}' not in {{reference, metal, hip}}",
+            run.kernel_backend in {"reference", "compile", "metal", "hip"},
+            f"run.kernel_backend '{run.kernel_backend}' not in {{reference, compile, metal, hip}}",
         )
         req(
             run.precision in {"bf16", "fp32"},

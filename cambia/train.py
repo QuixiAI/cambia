@@ -84,7 +84,7 @@ class Trainer:
         self.log_path = self.out / "log.jsonl"
         self.mem_marks: dict[str, float] = {}
 
-        from cambia.modeling_cambia import cambiafy
+        from cambia.modeling_cambia import apply_kernel_backend, cambiafy
         from cambia.router import router_factory_from_config
         from cambia.trunk import _text_config, freeze_audit, load_trunk
 
@@ -93,6 +93,7 @@ class Trainer:
         self.model = model
         self.mem_marks["trunk"] = _mem_gb()
         self.wrapped = cambiafy(model, cfg, router_factory=router_factory_from_config(cfg))
+        apply_kernel_backend(self.wrapped, cfg.run.kernel_backend)
         self.mem_marks["adapters"] = _mem_gb()
         expected = estimated_trainable_params(cfg)["total"]
         self.audit = freeze_audit(model, expect_trainable=expected)
@@ -102,6 +103,11 @@ class Trainer:
             self.model.gradient_checkpointing_enable(
                 gradient_checkpointing_kwargs={"use_reentrant": False}
             )
+            # HF's GradientCheckpointingLayer only checkpoints when training=True —
+            # in eval() it silently retains everything (the OOM-incident root cause,
+            # DECISIONS #38). The trunk has no dropout and router BN is config-gated
+            # off, so train mode is numerically identical for this stack.
+            self.model.train()
         self.softcap = getattr(_text_config(model.config), "final_logit_softcapping", None)
         self._needs_router_losses = cfg.losses.alpha_lb > 0 or cfg.losses.alpha_z > 0
         if self._needs_router_losses:
@@ -138,7 +144,7 @@ class Trainer:
             groups.append(
                 {"params": routers, "lr": cfg.optim.lr_router, "base_lr": cfg.optim.lr_router}
             )
-        self.opt = torch.optim.AdamW(groups, weight_decay=cfg.optim.weight_decay)
+        self.opt = torch.optim.AdamW(groups, weight_decay=cfg.optim.weight_decay, fused=True)
         self.trainable = adapters + routers
 
         seq = cfg.data.seq_len

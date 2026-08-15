@@ -1,0 +1,14 @@
+{"section": "setup", "budget_gb": 96.2, "phys_gb": 137.4}
+{"section": "trunk_loaded", "mem_gb": 10.21}
+{"section": "trunk_fwd", "tok_s": 2776.2, "ms": 1475.4}
+{"section": "wrapped", "mem_gb": 11.04}
+{"section": "cambia_fwd", "tok_s": 155.6, "ms": 26324.7, "overhead_vs_trunk": 17.843}
+{"section": "layer_narrow", "frozen_ms": 4.34, "cambia_ms": 375.62, "ratio": 86.6}
+{"section": "layer_wide", "frozen_ms": 8.9, "cambia_ms": 485.87, "ratio": 54.57}
+{"section": "layer_narrow_T64", "cambia_ms": 6.76}
+{"section": "loss_fwd", "ms": 186.9}
+{"section": "loss_fwd_bwd", "ms": 641.3}
+{"section": "student_step_T1024_ckpt", "tok_s": 60.9, "mem_before_gb": 11.04, "mem_after_gb": 11.04, "driver_gb": 21.8}
+{"section": "projection_T4096", "projected_gb": 75.59, "budget_gb": 96.2}
+{"section": "student_step_T4096_ckpt", "tok_s": 66.4, "mem_after_gb": 11.04, "driver_gb": 33.07}
+{"section": "optimizer", "step_tok_s": 71.9, "optimizer_ms": -4712.7, "mem_after_gb": 11.04}
