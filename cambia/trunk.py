@@ -41,6 +41,18 @@ PLAN_GEOMETRY: dict[str, Any] = {
 }
 
 
+def apply_memory_budget(fraction: float) -> None:
+    """Cap the MPS allocator at a fraction of the recommended working set.
+
+    DECISIONS #38: an over-budget allocation must raise, never drive the machine
+    into unified-memory swap death. Call at every real-model entrypoint.
+    """
+    import torch
+
+    if torch.backends.mps.is_available():
+        torch.mps.set_per_process_memory_fraction(fraction)
+
+
 class TrunkError(RuntimeError):
     """Freeze-audit or loader contract violation."""
 

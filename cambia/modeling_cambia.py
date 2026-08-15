@@ -181,15 +181,20 @@ class CambiaMLP(nn.Module):
         u_g_t = ad.U_g.to(dtype).T.contiguous()
         u_u_t = ad.U_u.to(dtype).T.contiguous()
         v_d = ad.V_d.to(dtype)
+        # Cast the WHOLE A-table once per forward, then gather from the cast copy:
+        # cast commutes with gather elementwise (bitwise-identical results), and it
+        # replaces 3k per-loop gather-output casts (~25MB/layer at T=4096) with one
+        # 6MB kernel. Grads still flow to the fp32 master through the cast.
+        a_cast = ad.A.to(dtype)
         stats = {"dg": 0.0, "du": 0.0, "c": 0.0} if self.capture_stats else None
 
         hbar_slots: list = []  # pairwise-tree accumulation of gated GeGLU lanes
         c_slots: list = []  # and of the collapsed down-path reads, [..., r]
         for k in range(idx.shape[-1]):
             e = idx[..., k]  # [...]
-            a_g = ad.A[e, 0].to(dtype)  # [..., r, r]  gather
-            a_u = ad.A[e, 1].to(dtype)
-            a_d = ad.A[e, 2].to(dtype)
+            a_g = a_cast[e, 0]  # [..., r, r]  gather from the pre-cast table
+            a_u = a_cast[e, 1]
+            a_d = a_cast[e, 2]
             dg = (a_g @ t_g.unsqueeze(-1)).squeeze(-1) @ u_g_t  # [..., d_f]
             du = (a_u @ t_u.unsqueeze(-1)).squeeze(-1) @ u_u_t
             h = mlp.act_fn(z_g + dg) * (z_u + du)  # per-expert nonlinearity

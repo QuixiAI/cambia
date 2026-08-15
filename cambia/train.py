@@ -76,6 +76,9 @@ class Trainer:
         refuse_mps_fallback()
         self.cfg = cfg
         self.device = torch.device(resolve_device(cfg.run.device))
+        from cambia.trunk import apply_memory_budget
+
+        apply_memory_budget(cfg.run.mps_memory_fraction)
         self.out = Path(out_dir or cfg.run.output_dir)
         self.out.mkdir(parents=True, exist_ok=True)
         self.log_path = self.out / "log.jsonl"
@@ -93,6 +96,12 @@ class Trainer:
         self.mem_marks["adapters"] = _mem_gb()
         expected = estimated_trainable_params(cfg)["total"]
         self.audit = freeze_audit(model, expect_trainable=expected)
+        if cfg.run.activation_checkpointing:
+            # Per-layer recompute (brief §3): backward holds ~one layer's
+            # activations instead of 35 layers of retained fp32 lanes.
+            self.model.gradient_checkpointing_enable(
+                gradient_checkpointing_kwargs={"use_reentrant": False}
+            )
         self.softcap = getattr(_text_config(model.config), "final_logit_softcapping", None)
         self._needs_router_losses = cfg.losses.alpha_lb > 0 or cfg.losses.alpha_z > 0
         if self._needs_router_losses:
@@ -209,7 +218,7 @@ class Trainer:
                 return hook
 
             hooks.append(w.register_forward_pre_hook(mk(i)))
-        self.model.model(batch["input_ids"][:, :-1])
+        self.model.model(batch["input_ids"][:, :-1], use_cache=False)
         for h in hooks:
             h.remove()
         for i, w in enumerate(self.wrapped):
@@ -248,7 +257,7 @@ class Trainer:
             t_vals = t_vals.reshape(-1, cfg.losses.kd_top_k).float()
             t_idx = t_idx.reshape(-1, cfg.losses.kd_top_k)
 
-        hidden = self.model.model(inputs).last_hidden_state
+        hidden = self.model.model(inputs, use_cache=False).last_hidden_state
         hidden = hidden.reshape(-1, hidden.shape[-1])
         lm = chunked_lm_losses(
             hidden,

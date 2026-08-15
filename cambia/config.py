@@ -58,6 +58,12 @@ class RunConfig:
     telemetry_every_steps: int = 500
     telemetry_probe_seqs: int = 64  # probe sequences per stratum per snapshot
     checkpoint_every_steps: int = 1000
+    # Platform-safety guards (DECISIONS #38, added after the bench OOM took the
+    # machine down): a hard MPS allocator budget — exceeding it is a loud OOM, not
+    # swap death — and per-layer activation recompute (brief §3 mandates it; the
+    # k-loop's lane tensors otherwise sit in the autograd graph, ~GBs per layer).
+    mps_memory_fraction: float = 0.7
+    activation_checkpointing: bool = True
     wandb_enabled: bool = False
     wandb_project: str = "cambia"
 
@@ -188,6 +194,8 @@ OVERLAY_ALLOWED_KEYS = frozenset(
         "run.token_budget_cap",
         "run.telemetry_every_steps",
         "run.telemetry_probe_seqs",
+        "run.mps_memory_fraction",
+        "run.activation_checkpointing",
         "run.checkpoint_every_steps",
         "run.wandb_enabled",
         "run.wandb_project",
@@ -448,6 +456,10 @@ class CambiaConfig:
         )
         req(run.telemetry_every_steps > 0, "run.telemetry_every_steps must be > 0")
         req(run.telemetry_probe_seqs > 0, "run.telemetry_probe_seqs must be > 0")
+        req(
+            0 < run.mps_memory_fraction <= 1.0,
+            "run.mps_memory_fraction must be in (0, 1]",
+        )
         req(run.checkpoint_every_steps > 0, "run.checkpoint_every_steps must be > 0")
 
 

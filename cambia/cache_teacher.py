@@ -75,7 +75,7 @@ def teacher_topk_for_sequences(
     idx_out = torch.empty(n, length, k, dtype=torch.int32, device=seqs.device)
     for lo in range(0, n, batch_seqs):
         rows = slice(lo, min(lo + batch_seqs, n))
-        hidden = teacher.model(seqs[rows, :-1]).last_hidden_state  # [b, L, d]
+        hidden = teacher.model(seqs[rows, :-1], use_cache=False).last_hidden_state
         flat = hidden.reshape(-1, hidden.shape[-1])
         v_parts, i_parts = [], []
         for c in range(0, flat.shape[0], chunk_tokens):

@@ -385,3 +385,19 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     (metal_pilot overlay turns it on), deterministic run id from run_name so resumes
     continue the same wandb run; JSONL remains the always-on record (brief §2).
     Scalars only; telemetry under the telemetry/ namespace.
+
+38. **2026-08-15 · OOM incident and standing memory guards.** The first performance
+    bench crashed the machine: a full backward at seq 4096 through all 35 wrapped
+    layers with NO activation checkpointing (brief §3 mandates it — it was not yet
+    wired) and no allocator budget, with the E4B teacher resident. The k-loop's fp32
+    gated lanes are all retained in the autograd graph (~GBs/layer), so backward
+    activations exhausted unified memory and macOS went down. Standing guards, now
+    defaults in every real-model entrypoint: (a) `torch.mps.set_per_process_memory_
+    fraction(run.mps_memory_fraction)` (default 0.7) — over-budget allocation raises
+    instead of swap-killing the machine; (b) `run.activation_checkpointing` default
+    TRUE (HF per-layer recompute, use_reentrant=False; deterministic routers make
+    the recompute exact); (c) `use_cache=False` on every trunk/teacher forward
+    (training and measurement — no pointless KV cache); (d) the bench is staged and
+    budget-aware: flushed per-section JSONL, backward measured at T=1024 first, the
+    T=4096 backward runs only if the projected peak fits the budget, and the
+    teacher benches in its own process with nothing else resident.

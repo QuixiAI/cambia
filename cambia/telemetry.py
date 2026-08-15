@@ -69,7 +69,7 @@ class TelemetryRecorder:
         try:
             for si, stratum in enumerate(strata):
                 for batch in probe_batches[stratum]:
-                    model.model(batch.to(dev))
+                    model.model(batch.to(dev), use_cache=False)
                     bt = batch.numel()
                     for li, w in enumerate(wrapped):
                         idx, gates = w.last_routing
