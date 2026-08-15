@@ -8,5 +8,7 @@ run:
   trunk_dtype: bf16               # fp32 fallback kept loaded and ready
   micro_batch_seqs: 1
   token_budget_cap: 2000000000    # pilot: 1-2B tokens (plan C0.5); arm budget untouched
+  telemetry_probe_seqs: 16        # keep snapshot cost ~minutes on this machine
+  wandb_enabled: true            # user is logged in; project 'cambia'
 kd:
   mode: online                    # E4B resident alongside the student; no cache build

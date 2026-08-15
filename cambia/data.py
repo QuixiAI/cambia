@@ -497,3 +497,50 @@ def build_training_stream(cfg: CambiaConfig) -> Iterator[PackedSequence]:
 
     docs = token_share_interleave(factories, weights, cycle=frozenset({"supplement", "instruct"}))
     yield from pack_stream((doc for _, doc in docs), cfg.data.seq_len)
+
+
+def load_probe_sequences(
+    cfg: CambiaConfig,
+    per_stratum: int | None = None,
+    cache_dir: str | Path = "outputs/probe_cache",
+) -> dict:
+    """Regenerate probe sequences from the pinned manifest, verify hashes, cache.
+
+    Returns stratum -> [n, seq_len+1] int64 CPU tensors (the caller moves slices to
+    device). Regeneration is deterministic (fixed files, fixed order); every
+    sequence is checked against the committed hash manifest — drift is a hard error.
+    """
+    import torch
+
+    manifest = json.loads(Path(cfg.data.probe_manifest).read_text())
+    tag = manifest["combined_sha256"][:16]
+    cache = Path(cache_dir) / f"probe_{tag}.safetensors"
+    out: dict[str, torch.Tensor] = {}
+    if cache.exists():
+        from safetensors.torch import load_file
+
+        loaded = load_file(str(cache))
+        out = {k: v for k, v in loaded.items()}
+    else:
+        tokenizer = load_tokenizer(cfg)
+        for repo, entry in manifest["strata"].items():
+            sha = load_revisions()["datasets"][repo]
+            docs = (
+                tokenize_raw_document(ex.get("text") or "", tokenizer, repo)
+                for ex in stream_documents(repo, sha, files=[entry["file"]], columns=["text"])
+            )
+            seqs = []
+            for i, seq in enumerate(pack_stream(docs, manifest["seq_len"])):
+                if seq.sha256() != entry["sha256"][i]:
+                    raise ValueError(f"probe drift: {repo} sequence {i} hash mismatch vs manifest")
+                seqs.append(seq.input_ids)
+                if len(seqs) >= entry["n"]:
+                    break
+            out[repo] = torch.tensor(seqs, dtype=torch.int64)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        from safetensors.torch import save_file
+
+        save_file(out, str(cache))
+    if per_stratum is not None:
+        out = {k: v[:per_stratum] for k, v in out.items()}
+    return out

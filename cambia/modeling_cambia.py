@@ -148,9 +148,13 @@ class CambiaMLP(nn.Module):
         self.router = router
         self.capture_stats = False
         self.last_stats: dict[str, float] | None = None
+        self.capture_routing = False
+        self.last_routing: tuple[torch.Tensor, torch.Tensor] | None = None
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         idx, gates = self.router(x)
+        if self.capture_routing:
+            self.last_routing = (idx.detach(), gates.detach())
         return self.corrected_forward(x, idx, gates)
 
     def corrected_forward(

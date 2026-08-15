@@ -364,3 +364,24 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     substrate (HF deliverable, bitwise verification position, CUDA phase) but
     registered as a candidate quantized-teacher server and a stage-8 serving
     comparator, both gated on smoke numbers.
+
+37. **2026-08-15 · Stage-7 trainer decisions and the resume-determinism finding:**
+    (a) **Precision scheme**: no autocast — trunk runs natively in trunk_dtype
+    (bf16), adapters/router stored fp32 and cast per-forward (the anchor-tested
+    path); losses fp32 via the chunked discipline. (b) **Resume determinism,
+    correctly formulated**: the checkpoint boundary is BITWISE (delta + optimizer
+    moments + RNG reload exactly; AdamW step counters must reload to CPU — mapping
+    them to mps puts bias correction on a different compute path). But the MPS
+    backward is ULP-variant ACROSS MODEL INSTANCES: two identically-seeded trainers
+    with no checkpoint anywhere diverge ~3e-8 after 6 steps (allocator/kernel
+    context). So the resume test asserts bitwise at the boundary, loss-identical
+    trajectory, and params within 1e-6 of the uninterrupted run — cross-instance
+    bitwise equality is a platform impossibility, not a checkpoint defect.
+    (c) **Stream position resume**: deterministic replay (skip N microbatches);
+    cost linear in position — acceptable at pilot scale, revisit for 100BT.
+    (d) Telemetry probe cost is bounded by run.telemetry_probe_seqs (overlay-
+    tunable; metal pilot: 16/stratum ≈ 460K probe tokens per snapshot).
+    (e) **wandb wired** (user request): project `cambia`, gated on run.wandb_enabled
+    (metal_pilot overlay turns it on), deterministic run id from run_name so resumes
+    continue the same wandb run; JSONL remains the always-on record (brief §2).
+    Scalars only; telemetry under the telemetry/ namespace.

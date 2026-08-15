@@ -56,6 +56,7 @@ class RunConfig:
     global_batch_tokens: int = 3_997_696  # ≈4M (plan §4.3), kept a multiple of seq_len
     micro_batch_seqs: int = 4
     telemetry_every_steps: int = 500
+    telemetry_probe_seqs: int = 64  # probe sequences per stratum per snapshot
     checkpoint_every_steps: int = 1000
     wandb_enabled: bool = False
     wandb_project: str = "cambia"
@@ -186,6 +187,7 @@ OVERLAY_ALLOWED_KEYS = frozenset(
         "run.micro_batch_seqs",
         "run.token_budget_cap",
         "run.telemetry_every_steps",
+        "run.telemetry_probe_seqs",
         "run.checkpoint_every_steps",
         "run.wandb_enabled",
         "run.wandb_project",
@@ -445,6 +447,7 @@ class CambiaConfig:
             "run.global_batch_tokens must be a positive multiple of data.seq_len",
         )
         req(run.telemetry_every_steps > 0, "run.telemetry_every_steps must be > 0")
+        req(run.telemetry_probe_seqs > 0, "run.telemetry_probe_seqs must be > 0")
         req(run.checkpoint_every_steps > 0, "run.checkpoint_every_steps must be > 0")
 
 
