@@ -1,0 +1,12 @@
+# Machinery overlay: MI300X (ROCm) phase — STUB, pinned when that phase starts
+# (user directive 2026-08-15: the post-pilot platform is an AMD MI300X, not an
+# NVIDIA node). torch-on-ROCm surfaces as device "cuda"; kernels/hip is the
+# vendored fast-path home (QuixiCore-ROCm), per the DECISIONS #36 model.
+run:
+  device: cuda                    # ROCm torch reports as cuda
+  kernel_backend: reference
+  precision: bf16
+  trunk_dtype: bf16
+  micro_batch_seqs: 8             # 192 GB HBM3; pinned when measured
+kd:
+  mode: cache                     # teacher cache is the big-node default (brief §6)

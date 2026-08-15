@@ -427,3 +427,15 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     Cambia layer kernel (amendment §6 authoring gate — profile evidence now exists)
     and the vendored loss kernels; the teacher wall belongs to the quantized-teacher
     path. Real-checkpoint zero-A gates re-verified bitwise after every change.
+
+40. **2026-08-15 · Post-pilot platform is an AMD MI300X (user directive); laptop is
+    best-effort.** The second platform is ROCm, not an NVIDIA node:
+    `profiles/cuda_node.yaml` renamed to `profiles/mi300x.yaml` (torch-on-ROCm
+    surfaces as device "cuda", so the schema enum is unchanged); `cambia/kernels/
+    hip/` (vendoring from QuixiCore-ROCm) is confirmed as the real second backend,
+    and the teacher-cache build (~614 days on Metal) is MI300X-phase work. The
+    laptop is actively in use: no quiet-machine baselines — benches accept
+    run-to-run noise, within-run ratios are the decision currency, and Metal
+    optimization is best-effort (no further eager heroics; the fused-Metal-layer
+    authoring question is parked unless the user raises it — big runs happen on
+    the MI300X where the same profile discipline names the HIP kernel queue).

@@ -35,9 +35,11 @@ report/                 figures, memos, C-gate readouts
 One Apple-silicon machine (128 GB unified memory); **all compute on MPS** — no CPU
 device placement, no distributed machinery, and no `PYTORCH_ENABLE_MPS_FALLBACK`
 (the trainer refuses to start with it set; unsupported ops must fail loudly). Nothing
-hard-codes `mps`: device always comes from config, and the CUDA node returns later as
-`profiles/cuda_node.yaml`. Base checkpoint: `unsloth/gemma-4-E2B-it` (ungated mirror;
-see DECISIONS.md #20).
+hard-codes `mps`: device always comes from config, and the post-pilot platform is an
+AMD MI300X (`profiles/mi300x.yaml`; torch-on-ROCm surfaces as device "cuda").
+Base checkpoint: `unsloth/gemma-4-E2B-it` (ungated mirror; see DECISIONS.md #20).
+This laptop is best-effort and actively in use — absolute throughput numbers carry
+run-to-run noise by design; within-run ratios are the currency (DECISIONS #40).
 
 ## Setup
 
@@ -125,6 +127,7 @@ than one honestly marked local — this is the honest marking.
        balance loss, overfit CE 18→<0.1 in 250 steps; DECISIONS #34
 - [x] 6. Data pipeline + audit (8/8 repos green); teacher cache + validation;
        probe + held-out manifests committed; DECISIONS #35
-- [ ] 7. Train loop + resume test + telemetry; 100M smoke run
+- [x] 7. Train loop + resume determinism + telemetry + wandb (smoke run
+       pending user go; perf pass recorded in DECISIONS #38-40)
 - [ ] 8. Eval module; zero-A eval identity
 - [ ] 9. Pilot readiness report (acceptance checklist, brief §12)

@@ -44,7 +44,7 @@ def test_expected_arms_present():
         "gb8",
     }
     assert expected <= names, f"missing arm configs: {expected - names}"
-    assert {p.stem for p in PROFILE_FILES} >= {"metal_pilot", "cuda_node"}
+    assert {p.stem for p in PROFILE_FILES} >= {"metal_pilot", "mi300x"}
 
 
 @pytest.mark.parametrize("path", CONFIG_FILES, ids=lambda p: p.stem)
@@ -157,7 +157,7 @@ def test_cpu_device_rejected():
 
 
 @pytest.mark.parametrize("arm", ["cambia_primary", "lora_control", "smoke_100m"])
-@pytest.mark.parametrize("profile", ["metal_pilot", "cuda_node"])
+@pytest.mark.parametrize("profile", ["metal_pilot", "mi300x"])
 def test_every_arm_runs_under_every_profile(arm, profile):
     (arm_path,) = [p for p in CONFIG_FILES if p.stem == arm]
     cfg = CambiaConfig.from_yaml(arm_path, profile=PROFILE_DIR / f"{profile}.yaml")
