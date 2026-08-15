@@ -346,3 +346,21 @@ default, and every deviation from the brief, with a one-line rationale. Newest l
     build ≈ 614 days on this machine. Quantifies amendment §4's call: cache building
     is CUDA-phase work; the Metal pilot runs kd.mode=online with the teacher at
     ~1.9k tok/s inline.
+
+36. **2026-08-15 · Kernel vendoring model (user directive).** QuixiCore-Metal
+    kernels are VENDORED into `cambia/kernels/metal/` (verbatim per-file copies of
+    the needed cores + substrate), iterated freely in-tree — including new
+    Cambia-specific kernels — and ported back upstream as file copies if/when we
+    decide. The repo is standalone: `xcrun metal` build over vendored src/ + a torch
+    cpp_extension dispatch; no external kernel repo at build or run time. This is
+    the AUM/ThunderMittens discipline, incl. the division principle (general
+    algorithm/geometry work upstream-shaped; Cambia-specific fusions stay here) and
+    a mandatory SYNC.md crossing log + NOTICE attribution. It supersedes the
+    external-tk_torch-dependency framing in DECISIONS #19; everything else there
+    stands: eager oracle, per-op default-off with gradcheck parity gates (which also
+    enforce the MPS-bug catalog #31-35), profiler-named adoption queue, fused
+    Cambia layer authoring gated on smoke + explicit go. "Patch torch" collapses
+    into this mechanism (custom ops via extension, no torch fork); MLX rejected as
+    substrate (HF deliverable, bitwise verification position, CUDA phase) but
+    registered as a candidate quantized-teacher server and a stage-8 serving
+    comparator, both gated on smoke numbers.

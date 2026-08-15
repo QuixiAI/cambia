@@ -100,12 +100,14 @@ for the Metal pilot and cache building deferred to the CUDA phase.
 
 ## Verification gates
 
-CI (macos-15 arm64) runs lint + the eager test suite. The tk_torch kernel-parity
-suite (amendment §5) requires full Xcode + the MetalToolchain component and therefore
-runs as a **local gate on the training machine**: `make verify` (lint + format + full
-pytest, kernel-parity included once those wrappers exist). A parity suite that
-silently never runs is worse than one honestly marked local — this is the honest
-marking.
+CI (macos-15 arm64) runs lint + the eager test suite. Metal kernels are VENDORED
+from QuixiCore-Metal into `cambia/kernels/metal/` (verbatim file copies, iterated
+in-tree, portable back upstream — see its SYNC.md/NOTICE; DECISIONS #36), so the
+repo is standalone. The kernel build + parity suite need `xcrun metal` (full Xcode
+with the MetalToolchain component) and therefore run as a **local gate on the
+training machine**: `make verify` (lint + format + full pytest, kernel-parity
+included once the first op lands). A parity suite that silently never runs is worse
+than one honestly marked local — this is the honest marking.
 
 ## Build-order status (brief §11)
 

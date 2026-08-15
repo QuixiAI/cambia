@@ -1,0 +1,5 @@
+Vendored Metal kernels and substrate in this directory derive from QuixiCore-Metal
+(local working tree: ~/QuixiCore/QuixiCore-Metal), following the AUM/ThunderMittens
+vendoring discipline: cores are copied verbatim per-file, iterated in-tree, and
+port back upstream as file copies when we choose to. Every vendored or ported file
+is logged in SYNC.md with date and source/destination provenance.
